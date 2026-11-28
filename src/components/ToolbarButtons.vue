@@ -8,6 +8,9 @@ import StatusChip from '@/components/StatusChip.vue'
 const store = useAppStore()
 const { isFullscreen, toggle: toggleFullscreen } = useFullscreen()
 
+/** Says what the button will do, not the current state */
+const lightsLabel = computed(() => (store.isDimmed ? 'Brighten lights' : 'Dim lights'))
+
 const setLabel = computed(
   () => SET_REGISTRY.find((s) => s.id === store.currentSetId)?.label ?? 'Choose',
 )
@@ -19,7 +22,7 @@ const setLabel = computed(
     <div class="zone zone-left">
       <span class="wordmark">Pokebox</span>
       <button
-        class="set-btn"
+        class="tb-btn set-btn"
         aria-haspopup="dialog"
         :aria-label="`Set: ${setLabel}. Choose a set`"
         @click="store.toggleBoosterModal()"
@@ -34,76 +37,65 @@ const setLabel = computed(
           <path d="m6 9 6 6 6-6" />
         </svg>
       </button>
-      <button
-        v-if="store.sceneMode === 'furniture'"
-        class="toolbar-btn"
-        @click="store.randomizeSeed()"
-      >
-        &#x26A1; Randomize Interior
+      <button v-if="store.sceneMode === 'furniture'" class="tb-btn" @click="store.randomizeSeed()">
+        Rearrange the room
       </button>
     </div>
 
-    <!-- Zone Right: View & Settings -->
+    <!-- Zone Right: status, lights, settings -->
     <div class="zone zone-right">
       <StatusChip />
-      <button
-        class="toolbar-btn"
-        :class="{ accent: store.renderMode === 'solid' }"
-        @click="store.toggleRenderMode()"
-      >
-        {{ store.renderMode === 'xray' ? '◈ X-Ray' : '◆ Solid' }}
-      </button>
       <Transition name="btn-fade">
         <button
           v-if="store.renderMode === 'solid'"
-          class="toolbar-btn"
-          :class="{ active: store.isDimmed }"
+          class="tb-btn"
+          :aria-label="store.isMobile ? lightsLabel : undefined"
           @click="store.toggleDimLights()"
         >
-          {{ store.isDimmed ? '&#x2600; Brighten' : '&#x263E; Dim' }}
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+            <template v-if="store.isDimmed">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"
+              />
+            </template>
+            <path v-else d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
+          </svg>
+          <span class="tb-label">{{ lightsLabel }}</span>
         </button>
       </Transition>
-      <span class="toolbar-sep" />
+      <button
+        id="tune-toggle"
+        class="tb-btn"
+        :class="{ 'tb-btn--on': store.tunePage }"
+        :aria-expanded="!!store.tunePage"
+        :aria-label="store.isMobile ? 'Tune' : undefined"
+        @click="store.toggleTune()"
+      >
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+          <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+          <circle cx="16" cy="7" r="2" />
+          <circle cx="8" cy="17" r="2" />
+        </svg>
+        <span class="tb-label">Tune</span>
+      </button>
       <button
         v-if="!store.isMobile"
-        class="toolbar-btn toolbar-btn--icon"
-        :title="isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'"
+        class="tb-btn tb-btn--icon"
+        :aria-label="isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'"
         @click="toggleFullscreen"
       >
-        &#x26F6;
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+          <path
+            :d="
+              isFullscreen
+                ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5'
+                : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'
+            "
+          />
+        </svg>
       </button>
-      <button
-        v-if="!store.isMobile"
-        class="toolbar-btn toolbar-btn--icon"
-        title="Settings"
-        @click="store.togglePanel()"
-      >
-        &#x2699;
-      </button>
-      <button
-        v-if="!store.isMobile"
-        class="toolbar-btn toolbar-btn--icon"
-        title="Graphics"
-        @click="store.toggleGraphicsPanel()"
-      >
-        &#x2728;
-      </button>
-      <Transition name="btn-fade">
-        <button
-          v-if="
-            store.sceneMode === 'cards' &&
-            store.cardDisplayMode === 'single' &&
-            !store.isMobile
-          "
-          class="toolbar-btn toolbar-btn--icon"
-          title="Shader Controls"
-          @click="store.toggleShaderPanel()"
-        >
-          &#x2726;
-        </button>
-      </Transition>
     </div>
-
   </div>
 </template>
 
@@ -116,7 +108,7 @@ const setLabel = computed(
 .zone {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   z-index: 60;
 }
 
@@ -148,9 +140,10 @@ const setLabel = computed(
   text-shadow: 0 1px 3px #000;
 }
 
-.set-btn {
+.tb-btn {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   height: 44px;
   padding: 0 14px;
@@ -168,16 +161,27 @@ const setLabel = computed(
   cursor: pointer;
 }
 
-.set-btn:hover {
+.tb-btn--icon {
+  width: 44px;
+  padding: 0;
+}
+
+.tb-btn:hover {
   border-color: #5a544a;
 }
 
-.set-btn:focus-visible {
+.tb-btn--on {
+  background: #12332d;
+  border-color: #3ddbc0;
+  color: #3ddbc0;
+}
+
+.tb-btn:focus-visible {
   outline: 2px solid #3ddbc0;
   outline-offset: 2px;
 }
 
-.set-btn svg {
+.tb-btn svg {
   flex: none;
   fill: none;
   stroke: currentColor;
@@ -189,53 +193,6 @@ const setLabel = computed(
 .set-btn-prefix {
   color: #b8b2a7;
   font-weight: 400;
-}
-
-.toolbar-sep {
-  width: 1px;
-  height: 20px;
-  margin: 0 4px;
-  background: rgba(255, 255, 255, 0.12);
-  flex-shrink: 0;
-}
-
-.toolbar-btn {
-  background: rgba(0, 0, 0, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(10px);
-  border-radius: 8px;
-  padding: 7px 12px;
-  font-family: 'Space Mono', monospace;
-  font-size: 0.65rem;
-  color: #aaa;
-  cursor: pointer;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  white-space: nowrap;
-  transition:
-    border-color 0.2s,
-    color 0.2s;
-}
-
-.toolbar-btn--icon {
-  padding: 7px 10px;
-  font-size: 0.8rem;
-  line-height: 1;
-}
-
-.toolbar-btn:hover {
-  border-color: #00f5d4;
-  color: #00f5d4;
-}
-
-.toolbar-btn.accent {
-  border-color: #f72585;
-  color: #f72585;
-}
-
-.toolbar-btn.active {
-  border-color: #7b61ff;
-  color: #7b61ff;
 }
 
 /* fade transition for conditional buttons */
@@ -264,26 +221,26 @@ const setLabel = computed(
     flex-wrap: wrap;
     align-items: center;
     max-width: calc(100vw - 24px);
-    gap: 6px;
+    gap: 8px;
   }
 
   .zone {
     display: contents;
   }
 
-  .toolbar-sep,
-  .set-btn-prefix {
+  .set-btn-prefix,
+  .zone-right .tb-label {
     display: none;
+  }
+
+  .zone-right .tb-btn {
+    width: 44px;
+    padding: 0;
   }
 
   .wordmark {
     font-size: 20px;
-    margin-right: 6px;
-  }
-
-  .toolbar-btn {
-    padding: 6px 8px;
-    font-size: 0.58rem;
+    margin-right: 4px;
   }
 }
 </style>

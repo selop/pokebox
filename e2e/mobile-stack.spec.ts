@@ -55,13 +55,15 @@ test.describe('Mobile stack cards', () => {
     await expect(page.locator('.slideshow-btn')).toBeVisible()
   })
 
-  test('calibration and shader panels are hidden on mobile', async ({ page }) => {
-    // Settings and Shader toolbar buttons should not exist on mobile
-    await expect(page.locator('.toolbar-btn:has-text("Settings")')).toBeHidden()
-    await expect(page.locator('.toolbar-btn:has-text("Shader")')).toBeHidden()
+  test('Tune on mobile has the basics but not the developer pages', async ({ page }) => {
+    await page.locator('#tune-toggle').click()
+    const drawer = page.locator('.tune-drawer')
+    await expect(drawer.getByText('Holo intensity')).toBeVisible()
+    await expect(drawer.getByText('Motion is off')).toBeVisible()
+    await expect(drawer.getByText('Advanced')).toHaveCount(0)
+    await expect(drawer.getByText('Your screen')).toHaveCount(0)
 
-    // Panels themselves should not be in the DOM
-    await expect(page.locator('.calibration-panel')).toHaveCount(0)
-    await expect(page.locator('.shader-panel')).toHaveCount(0)
+    await drawer.getByLabel('Close Tune').click()
+    await expect(drawer).toBeHidden()
   })
 })

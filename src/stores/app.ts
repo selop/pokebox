@@ -11,6 +11,7 @@ import type {
   SceneMode,
   ShaderConfigs,
   TrackingError,
+  TunePage,
 } from '@/types'
 import { readTrackingPref } from '@/utils/trackingPrefs'
 import {
@@ -106,9 +107,10 @@ export const useAppStore = defineStore('app', () => {
   }
 
   // --- UI state ---
-  const isPanelOpen = ref(false)
-  const isShaderPanelOpen = ref(false)
-  const isGraphicsPanelOpen = ref(false)
+  /** Which page of the Tune drawer is showing; null when the drawer is closed. */
+  const tunePage = ref<TunePage | null>(null)
+  /** The camera preview and eye-position readout show while tracking is being fine-tuned. */
+  const isPanelOpen = computed(() => tunePage.value === 'tracking')
   const isTrackingActive = ref(false)
   const isSlideshowActive = ref(false)
   const isDimmed = ref(false)
@@ -390,16 +392,8 @@ export const useAppStore = defineStore('app', () => {
     renderMode.value = renderMode.value === 'xray' ? 'solid' : 'xray'
   }
 
-  function togglePanel() {
-    isPanelOpen.value = !isPanelOpen.value
-  }
-
-  function toggleShaderPanel() {
-    isShaderPanelOpen.value = !isShaderPanelOpen.value
-  }
-
-  function toggleGraphicsPanel() {
-    isGraphicsPanelOpen.value = !isGraphicsPanelOpen.value
+  function toggleTune() {
+    tunePage.value = tunePage.value ? null : 'main'
   }
 
   function toggleSlideshow() {
@@ -409,10 +403,6 @@ export const useAppStore = defineStore('app', () => {
 
   function toggleDimLights() {
     isDimmed.value = !isDimmed.value
-  }
-
-  function toggleIdleFloat() {
-    isIdleFloatActive.value = !isIdleFloatActive.value
   }
 
   function togglePerfOverlay() {
@@ -575,9 +565,8 @@ export const useAppStore = defineStore('app', () => {
     inputMode,
     currentSetId,
     setLoading,
+    tunePage,
     isPanelOpen,
-    isShaderPanelOpen,
-    isGraphicsPanelOpen,
     isTrackingActive,
     isHeroShowcaseActive,
     stopHeroShowcase,
@@ -613,12 +602,9 @@ export const useAppStore = defineStore('app', () => {
     packCssAnimDone,
     randomizeSeed,
     toggleRenderMode,
-    togglePanel,
-    toggleShaderPanel,
-    toggleGraphicsPanel,
+    toggleTune,
     toggleSlideshow,
     toggleDimLights,
-    toggleIdleFloat,
     togglePerfOverlay,
     toggleBoosterModal,
     setSceneMode,

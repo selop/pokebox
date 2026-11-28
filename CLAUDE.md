@@ -61,7 +61,7 @@ The scene always renders through an `EffectComposer` chain: `RenderPass` → `Un
 
 **Color space**: `renderer.outputColorSpace = LinearSRGBColorSpace` disables the sRGB transfer in `OutputPass`. Card shaders already output gamma-space sRGB in `gl_FragColor`, so an extra linear→sRGB conversion would double-gamma them (milky washed-out look).
 
-The **GraphicsPanel** (`src/components/GraphicsPanel.vue`) exposes three sections:
+**GraphicsPanel** (`src/components/GraphicsPanel.vue`) is the "Graphics and performance" page of the Tune drawer. It has a performance-overlay switch and three sections:
 1. **Tone Mapping** — algorithm selector (ACES Filmic / AgX / Neutral / None) + exposure slider
 2. **Depth of Field** — enable toggle, aperture (f-stop), max blur, focus offset
 3. **Bloom** — enable toggle, strength, radius, threshold
@@ -153,7 +153,7 @@ The config/displayCardIds watchers in `useThreeScene` skip rebuilds during `css-
 
 **Fan inspect**: Click a fan card (or highlight it with the arrow keys and press Enter) to zoom it to the centre; the display mode stays `fan`. `FanAnimator` writes the zooming/zoomed card to `store.inspectedCardId`, which drives the caption's Close button. Esc, Close, or a click outside the card returns it to the hand. Previous/next while inspecting runs the return and the next zoom side by side.
 
-**Mobile stack mode**: On mobile, pack opening enters `stack` mode instead of `fan` — 5 cards pile with visible edges, swipeable up/down to cycle. The top card flies off and reappears at the bottom. The dock's previous/next swipe the stack, and its view switch (Stack / Single on mobile — no Carousel, its slots overlap in portrait) leaves stack for single mode. The calibration panel, shader controls panel, graphics panel, and their toolbar toggle buttons (Settings, Graphics, Shader) are hidden on mobile via `v-if="!store.isMobile"`.
+**Mobile stack mode**: On mobile, pack opening enters `stack` mode instead of `fan` — 5 cards pile with visible edges, swipeable up/down to cycle. The top card flies off and reappears at the bottom. The dock's previous/next swipe the stack, and its view switch (Stack / Single on mobile — no Carousel, its slots overlap in portrait) leaves stack for single mode. On mobile the Tune drawer is a bottom sheet with only Look and Motion; "Your screen" and the Advanced pages are desktop-only (`v-if="!store.isMobile"`).
 
 ### Hero carousel
 
@@ -164,7 +164,7 @@ The carousel view is a hero showcase — a cover-flow layout with 5 visible card
 The toolbar (`ToolbarButtons.vue`) has two independently-positioned zones on desktop (CSS `display: contents` on the parent, each zone is `position: fixed`):
 
 - **zone-left** (top-left): "Pokebox" wordmark and the set button ("Set <name>"), which opens the booster pack modal. The zone is click-through except for its buttons.
-- **zone-right** (top-right): status chip, render mode, dim lights, fullscreen ⛶, settings ⚙, graphics ✨, shader ✦ (icon buttons)
+- **zone-right** (top-right): status chip, "Dim lights" / "Brighten lights" (solid render mode only), "Tune" (`#tune-toggle`), fullscreen. Labels collapse to icons on mobile.
 
 On mobile, both zones collapse into a single flex-wrap container.
 
@@ -173,6 +173,13 @@ Everything anchored to the bottom edge lives in `App.vue`'s `.bottom-stack` (a f
 - **`CardCaption.vue`** — names the card in front plus the one action of the current view: Play/Stop slideshow and float toggle (single), Close (inspecting a fan card), Pause/Resume rotation (carousel). On wide screens it is fixed beside the card in single/inspect.
 - **`InstructionsModal.vue`** — the head-tracking / motion prompt card.
 - **`CardDock.vue`** — the same controls in every view: previous card, view switch (Fan / Single / Carousel; Stack / Single on mobile), search across all sets (loads every set catalog on first focus), share, next card. Choosing the active Fan/Stack again deals a new hand.
+
+**Tune drawer** (`TuneDrawer.vue`) is the only settings surface. `store.tunePage` (`null` = closed, `'main'`, or an Advanced page) drives it:
+
+- **Main page:** Look (holo intensity, box depth, card float, wireframe box = `renderMode: 'xray'`), Head tracking / Motion (status, Turn on/off, movement scale), Your screen (preset picker that writes `screenWidthCm`/`screenHeightCm`, cm sliders only for "Custom size", viewing distance), Advanced links, Reset to defaults.
+- **Advanced pages:** `position` (scene mode, card transform, lighting — defined as slider arrays in `TuneDrawer.vue`), `foil` (`ShaderControlsPanel.vue`: per-foil slider sections, a foil picker that follows the card in front, Copy settings, Reset this foil), `graphics` (`GraphicsPanel.vue`), `tracking` (smoothing, webcam offsets; `store.isPanelOpen` is true only here, which shows `VideoFeed` and `TrackingData`).
+- Every slider is a `tune/TuneSlider.vue` (label tied to the input). The shared `.tune-*` styles live unscoped in `TuneDrawer.vue`, nested under `.tune-drawer`.
+- The drawer takes Esc first (capture-phase handler), as does the pack modal. "Turn off" calls `useFaceTracking().stop()`, which releases the camera stream.
 
 Previous/next go through `store.stepCard(dir)`, and Close through `store.closeInspect()`; both are implemented in `useThreeScene` (they need the animators) and registered with `store.registerSceneActions()`.
 
@@ -239,7 +246,7 @@ The shader test suite (`src/shaders/__tests__/`) includes:
 3. List required uniforms in compilation test
 4. Run `bun test:shader` to verify
 5. Add uniform↔config mappings to `SHADER_UNIFORM_REGISTRY` in `src/data/shaderRegistry.ts`, defaults to `src/data/defaults.ts`, types to `AppConfig` in `src/types/`, and the fragment shader import to `buildCard.ts`
-6. Add a UI section to `ShaderControlsPanel.vue` with slider definitions for all configurable uniforms — without this, the panel shows "No controls available" when viewing cards with the new shader
+6. Add a section to the `sections` array in `ShaderControlsPanel.vue` (the Tune drawer's Foil shader page) with slider definitions for all configurable uniforms — without this, the page says the card's foil has no controls yet and the foil can't be picked
 
 **When modifying shader uniforms**:
 

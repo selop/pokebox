@@ -2,12 +2,9 @@
 import { nextTick, onMounted, ref } from 'vue'
 import ThreeCanvas from './components/ThreeCanvas.vue'
 import VideoFeed from './components/VideoFeed.vue'
-import StatusIndicator from './components/StatusIndicator.vue'
 import TrackingData from './components/TrackingData.vue'
 import ToolbarButtons from './components/ToolbarButtons.vue'
-import CalibrationPanel from './components/CalibrationPanel.vue'
-import ShaderControlsPanel from './components/ShaderControlsPanel.vue'
-import GraphicsPanel from './components/GraphicsPanel.vue'
+import TuneDrawer from './components/TuneDrawer.vue'
 import InstructionsModal from './components/InstructionsModal.vue'
 import BoosterPackModal from './components/BoosterPackModal.vue'
 import CardCaption from './components/CardCaption.vue'
@@ -55,6 +52,18 @@ async function onEnableGyroscope() {
   }
 }
 
+/** Turn off from the Tune drawer: back to mouse or drag, and don't resume next visit. */
+function onDisableTracking() {
+  if (store.inputMode === 'gyroscope') {
+    threeCanvasRef.value?.gyroscope.stop()
+    store.isTrackingActive = false
+    store.inputMode = 'pointer'
+  } else {
+    faceTracking.stop()
+  }
+  writeTrackingPref('dismissed')
+}
+
 /**
  * Visitors who turned head tracking on before get it back without a click,
  * but only when the browser still grants the camera without asking.
@@ -84,17 +93,18 @@ onMounted(() => {
 <template>
   <ThreeCanvas ref="threeCanvasRef" />
   <VideoFeed v-show="store.isPanelOpen && store.isTrackingActive" ref="videoFeedRef" />
-  <StatusIndicator v-if="store.isPanelOpen" />
   <TrackingData v-if="store.isPanelOpen && store.isTrackingActive" />
   <ToolbarButtons />
-  <CalibrationPanel v-if="!store.isMobile" />
-  <ShaderControlsPanel v-if="!store.isMobile" />
-  <GraphicsPanel v-if="!store.isMobile" />
+  <TuneDrawer
+    @enable-camera="onEnableCamera"
+    @enable-gyroscope="onEnableGyroscope"
+    @disable-tracking="onDisableTracking"
+  />
   <PerfOverlay />
   <ToastContainer />
   <BoosterPackModal />
   <!-- Everything anchored to the bottom edge stacks here, so nothing needs to know the dock's height -->
-  <div class="bottom-stack">
+  <div class="bottom-stack" :class="{ 'bottom-stack--beside-tune': store.tunePage }">
     <!-- On phones the first-run prompt gets the space to itself -->
     <CardCaption
       v-if="store.sceneMode === 'cards' && !(store.isMobile && store.showInstructions)"
@@ -122,6 +132,13 @@ onMounted(() => {
   padding: 0 16px calc(16px + env(safe-area-inset-bottom));
   /* The scene stays clickable between and beside the children */
   pointer-events: none;
+}
+
+/* Keep the dock centred in what the open Tune drawer leaves of the window */
+@media (min-width: 900px) {
+  .bottom-stack--beside-tune {
+    right: 440px;
+  }
 }
 
 @media (max-width: 768px) {

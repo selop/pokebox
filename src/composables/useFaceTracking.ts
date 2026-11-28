@@ -163,7 +163,8 @@ export function useFaceTracking(videoRef: Ref<HTMLVideoElement | null>) {
   }
 
   function onFaceResults(results: FaceDetectionResults) {
-    if (!results.detections || results.detections.length === 0) return
+    // A result can still arrive after stop(); it must not move the eye again
+    if (!detecting || !results.detections || results.detections.length === 0) return
 
     const det = results.detections[0]!
     const bbox = det.boundingBox
@@ -195,8 +196,19 @@ export function useFaceTracking(videoRef: Ref<HTMLVideoElement | null>) {
     store.targetEye.z = pos.z
   }
 
+  /** Turn head tracking off: release the camera and hand the view back to the pointer. */
   function stop() {
     detecting = false
+    const video = videoRef.value
+    const stream = video?.srcObject as MediaStream | null | undefined
+    for (const track of stream?.getTracks() ?? []) track.stop()
+    if (video) video.srcObject = null
+    store.isTrackingActive = false
+    store.inputMode = 'pointer'
+    store.statusText = 'Waiting for camera'
+    store.targetEye.x = 0
+    store.targetEye.y = 0
+    store.targetEye.z = store.dimensions.eyeDefaultZ
   }
 
   return { start, stop }

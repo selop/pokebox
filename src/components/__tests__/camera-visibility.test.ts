@@ -43,7 +43,7 @@ describe('Camera-dependent component visibility', () => {
   // -------------------------------------------------------------------------
   describe('VideoFeed', () => {
     it('is hidden when panel is closed and tracking is inactive', () => {
-      store.isPanelOpen = false
+      store.tunePage = null
       store.isTrackingActive = false
       const wrapper = mount(TestHost)
       const video = wrapper.find('.video-feed-wrapper')
@@ -52,7 +52,7 @@ describe('Camera-dependent component visibility', () => {
     })
 
     it('is hidden when panel is open but tracking is inactive', () => {
-      store.isPanelOpen = true
+      store.tunePage = 'tracking'
       store.isTrackingActive = false
       const wrapper = mount(TestHost)
       const video = wrapper.find('.video-feed-wrapper')
@@ -60,7 +60,7 @@ describe('Camera-dependent component visibility', () => {
     })
 
     it('is hidden when tracking is active but panel is closed', () => {
-      store.isPanelOpen = false
+      store.tunePage = null
       store.isTrackingActive = true
       const wrapper = mount(TestHost)
       const video = wrapper.find('.video-feed-wrapper')
@@ -68,7 +68,7 @@ describe('Camera-dependent component visibility', () => {
     })
 
     it('is visible when both panel is open and tracking is active', () => {
-      store.isPanelOpen = true
+      store.tunePage = 'tracking'
       store.isTrackingActive = true
       const wrapper = mount(TestHost)
       const video = wrapper.find('.video-feed-wrapper')
@@ -82,28 +82,28 @@ describe('Camera-dependent component visibility', () => {
   // -------------------------------------------------------------------------
   describe('TrackingData', () => {
     it('is not rendered when panel is closed and tracking is inactive', () => {
-      store.isPanelOpen = false
+      store.tunePage = null
       store.isTrackingActive = false
       const wrapper = mount(TestHost)
       expect(wrapper.findComponent(TrackingData).exists()).toBe(false)
     })
 
     it('is not rendered when panel is open but tracking is inactive', () => {
-      store.isPanelOpen = true
+      store.tunePage = 'tracking'
       store.isTrackingActive = false
       const wrapper = mount(TestHost)
       expect(wrapper.findComponent(TrackingData).exists()).toBe(false)
     })
 
     it('is not rendered when tracking is active but panel is closed', () => {
-      store.isPanelOpen = false
+      store.tunePage = null
       store.isTrackingActive = true
       const wrapper = mount(TestHost)
       expect(wrapper.findComponent(TrackingData).exists()).toBe(false)
     })
 
     it('is rendered when both panel is open and tracking is active', () => {
-      store.isPanelOpen = true
+      store.tunePage = 'tracking'
       store.isTrackingActive = true
       const wrapper = mount(TestHost)
       expect(wrapper.findComponent(TrackingData).exists()).toBe(true)
@@ -115,7 +115,7 @@ describe('Camera-dependent component visibility', () => {
   // -------------------------------------------------------------------------
   describe('reactivity', () => {
     it('TrackingData appears when tracking activates after mount', async () => {
-      store.isPanelOpen = true
+      store.tunePage = 'tracking'
       store.isTrackingActive = false
       const wrapper = mount(TestHost)
       expect(wrapper.findComponent(TrackingData).exists()).toBe(false)
@@ -126,7 +126,7 @@ describe('Camera-dependent component visibility', () => {
     })
 
     it('TrackingData disappears when tracking deactivates', async () => {
-      store.isPanelOpen = true
+      store.tunePage = 'tracking'
       store.isTrackingActive = true
       const wrapper = mount(TestHost)
       expect(wrapper.findComponent(TrackingData).exists()).toBe(true)
@@ -137,7 +137,7 @@ describe('Camera-dependent component visibility', () => {
     })
 
     it('VideoFeed hides when tracking deactivates', async () => {
-      store.isPanelOpen = true
+      store.tunePage = 'tracking'
       store.isTrackingActive = true
       const wrapper = mount(TestHost)
       const video = wrapper.find('.video-feed-wrapper')

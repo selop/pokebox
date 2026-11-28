@@ -31,10 +31,12 @@ const card = computed(() => {
 </script>
 
 <template>
+  <!-- With the Tune drawer open there is no room beside the card, so the
+       caption drops its side placement and joins the bottom stack -->
   <section
     v-if="kind && card"
     class="caption"
-    :class="`caption--${kind}`"
+    :class="store.tunePage ? 'caption--inline' : `caption--${kind}`"
     aria-label="Current card"
   >
     <div class="caption-text">
@@ -57,9 +59,6 @@ const card = computed(() => {
             <path :d="store.isSlideshowActive ? 'M7 7h10v10H7Z' : 'M8 5v14l11-7Z'" />
           </svg>
           <span>{{ store.isSlideshowActive ? 'Stop slideshow' : 'Play slideshow' }}</span>
-        </button>
-        <button class="caption-btn" @click="store.toggleIdleFloat()">
-          {{ store.isIdleFloatActive ? 'Hold card still' : 'Let card float' }}
         </button>
       </template>
       <template v-else>
