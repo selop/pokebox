@@ -36,6 +36,7 @@ import {
 } from '@/three/buildBox'
 import { roomFor } from '@/data/rooms'
 import { populateFurniture } from '@/three/buildFurniture'
+import { buildProps, dressProps, packTexture } from '@/three/buildProps'
 import { CARD_ASPECT, buildActivationMaterial } from '@/three/buildCard'
 import { mulberry32 } from '@/three/utils'
 import { CardNavigator } from '@/three/CardNavigator'
@@ -328,8 +329,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     // Load grain texture for flatsilver-reverse foil surface
     cardLoader.loadGrainTexture()
 
-    // Load card-back texture
-    cardLoader.loadCardBackTexture()
+    // Load card-back texture (the deck in the box wears it too)
+    cardLoader.loadCardBackTexture().then(dressScene)
 
     // Load the scanned wood, linen and felt that line the box
     loadInteriorTextures().then((textures) => {
@@ -404,6 +405,13 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     })
   }
 
+  /** Dress the box and its props for the current set, in place. */
+  function dressScene() {
+    if (!scene) return
+    applyRoom(scene, roomFor(store.currentSetId), wallTexture)
+    dressProps(scene, packTexture(store.currentSetId), cardLoader?.getCardBackTexture() ?? null)
+  }
+
   function rebuildScene() {
     if (!scene) return
     perfTracker.markRebuildStart()
@@ -437,7 +445,16 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     }
 
     // Card mode
+    scene.userData.props = undefined
     if (store.sceneMode === 'cards') {
+      if (renderMode === 'solid') {
+        buildProps(
+          scene,
+          dims,
+          packTexture(store.currentSetId),
+          cardLoader?.getCardBackTexture() ?? null,
+        )
+      }
       const origin = pendingIntroOrigin
       pendingIntroOrigin = null
       cardMeshes.value = cardSceneBuilder.build(scene!, cardAngle, origin)
@@ -919,12 +936,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
 
   // Each set has its own room; redress the box in place when the set changes
   // (during pack opening this happens behind the modal)
-  watch(
-    () => store.currentSetId,
-    (setId) => {
-      if (scene) applyRoom(scene, roomFor(setId), wallTexture)
-    },
-  )
+  watch(() => store.currentSetId, dressScene)
 
   // Register shader uniform watchers (push store config changes to shader uniforms)
   useUniformWatchers(store, cardMeshes)

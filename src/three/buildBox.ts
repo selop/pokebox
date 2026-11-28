@@ -34,7 +34,7 @@ import { DEFAULT_ROOM, type PrintShape, type RoomTheme } from '@/data/rooms'
  * values pass straight through. Paint colours must do the same to look like
  * their hex value on screen.
  */
-const paint = (hex: number) => new Color().setHex(hex, LinearSRGBColorSpace)
+export const paint = (hex: number) => new Color().setHex(hex, LinearSRGBColorSpace)
 
 /**
  * Photographed materials for the lining (Poly Haven scans, CC0): an oak-veneer
