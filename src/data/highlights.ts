@@ -1,16 +1,7 @@
 import type { CardCatalogEntry, HoloType } from '@/types'
 
-export interface HeroCard {
-  setId: string
-  cardId: string
-}
-
-export interface HeroCardEntry extends CardCatalogEntry {
-  setId: string
-  originalCardId: string
-}
-
-export const HERO_SHOWCASE: HeroCard[] = [
+/** Hand-picked highlights per set; they come first. */
+export const HIGHLIGHT_PICKS: { setId: string; cardId: string }[] = [
   { setId: 'sv3-5_en', cardId: '170' },
   { setId: 'sv3-5_en', cardId: '188' },
   { setId: 'sv3-5_en', cardId: '199' },
@@ -22,12 +13,8 @@ export const HERO_SHOWCASE: HeroCard[] = [
   { setId: 'sv10_en', cardId: '225' },
 ]
 
-export function heroCompoundId(setId: string, cardId: string): string {
-  return `${setId}:${cardId}`
-}
-
-/** How many cards the carousel shows. */
-const CAROUSEL_COUNT = 9
+/** How many cards a set's highlights hold. */
+const HIGHLIGHT_COUNT = 9
 
 /** Showiest foils first; anything not listed ranks last. */
 const FOIL_RANK: HoloType[] = [
@@ -43,26 +30,21 @@ const FOIL_RANK: HoloType[] = [
 ]
 
 /**
- * The carousel's cards for one set: the curated picks for that set first, then
- * the set's showiest foils (highest card numbers first, where the secret rares
- * sit) until there are nine. Ids are compound (`setId:cardId`).
+ * A set's highlights, which the slideshow plays by default: the hand-picked
+ * cards for that set first, then its showiest foils (highest card numbers
+ * first, where the secret rares sit) until there are nine.
  */
-export function buildHeroCatalog(setId: string, catalog: CardCatalogEntry[]): HeroCardEntry[] {
+export function pickHighlights(setId: string, catalog: CardCatalogEntry[]): CardCatalogEntry[] {
   const rank = (c: CardCatalogEntry) => {
     const r = FOIL_RANK.indexOf(c.holoType)
     return r < 0 ? FOIL_RANK.length : r
   }
-  const curated = HERO_SHOWCASE.filter((h) => h.setId === setId)
+  const picked = HIGHLIGHT_PICKS.filter((h) => h.setId === setId)
     .map((h) => catalog.find((c) => c.id === h.cardId))
     .filter((c): c is CardCatalogEntry => !!c)
   const rest = catalog
-    .filter((c) => !curated.includes(c))
+    .filter((c) => !picked.includes(c))
     .sort((a, b) => rank(a) - rank(b) || b.id.localeCompare(a.id))
 
-  return [...curated, ...rest].slice(0, CAROUSEL_COUNT).map((entry) => ({
-    ...entry,
-    id: heroCompoundId(setId, entry.id),
-    setId,
-    originalCardId: entry.id,
-  }))
+  return [...picked, ...rest].slice(0, HIGHLIGHT_COUNT)
 }

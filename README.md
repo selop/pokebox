@@ -34,7 +34,7 @@ Yes! I have a software engineering background but lacked the time to work on a s
 
 ### How do I use it?
 
-Just visit [pokebox.lopatkin.net](https://pokebox.lopatkin.net) in your browser — no download or installation required. The box is live straight away: the view follows your mouse (or a drag on a touch screen). Enable your camera when prompted for the full head-tracking experience, or skip it. Browse with the dock at the bottom: previous and next (or the arrow keys), Fan / Single / Carousel, and a search across all sets.
+Just visit [pokebox.lopatkin.net](https://pokebox.lopatkin.net) in your browser — no download or installation required. The box is live straight away: the view follows your mouse (or a drag on a touch screen). Enable your camera when prompted for the full head-tracking experience, or skip it. Browse with the dock at the bottom: previous and next (or the arrow keys), Fan or Single, a search across all sets, and in Single a slideshow of the set's highlights.
 
 ### Does it work on my phone?
 

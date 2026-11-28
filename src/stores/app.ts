@@ -23,8 +23,7 @@ import {
 import { CARD_DEFAULTS, DEFAULT_CARD, DEFAULT_CONFIG, STARTUP_CARD_ID } from '@/data/defaults'
 import { CARD_CATALOG, loadSetCatalog, SET_REGISTRY } from '@/data/cardCatalog'
 import { mulberry32 } from '@/three/utils'
-import { prefersReducedMotion } from '@/utils/reducedMotion'
-import { buildHeroCatalog } from '@/data/heroShowcase'
+import { pickHighlights } from '@/data/highlights'
 
 /** Read URL search params to override initial set/card selection. */
 function readUrlParams() {
@@ -76,42 +75,18 @@ export const useAppStore = defineStore('app', () => {
   /** Fan card being inspected (zooming in or held at centre); written by FanAnimator. */
   const inspectedCardId = ref<string | null>(null)
 
-  // --- Carousel state ---
-  const carouselIndex = ref(0)
-  /** Auto-rotation waits for the visitor when the system asks for reduced motion. */
-  const isCarouselPaused = ref(prefersReducedMotion.value)
-
-  /** All hero card IDs — used as displayCardIds so cards are built once, not rebuilt on each advance. */
-  const carouselAllIds = computed(() => carouselHeroCatalog.value.map((e) => e.id))
-
-  function advanceCarousel(dir: number) {
-    const n = carouselHeroCatalog.value.length
-    if (n === 0) return
-    carouselIndex.value = ((carouselIndex.value + dir) % n + n) % n
-  }
-
   // --- Set state ---
   const currentSetId = ref(urlParams.setId ?? SET_REGISTRY[0]!.id)
   const setLoading = ref(false)
 
-  /** The carousel follows the selected set: its showiest cards, rebuilt when the set changes. */
-  const carouselHeroCatalog = computed(() =>
-    buildHeroCatalog(currentSetId.value, CARD_CATALOG.value),
+  /** The set's showiest cards; the slideshow plays these unless it's set to every card. */
+  const highlightIds = computed(() =>
+    pickHighlights(currentSetId.value, CARD_CATALOG.value).map((c) => c.id),
   )
-  watch(carouselHeroCatalog, () => (carouselIndex.value = 0))
+  const slideshowHighlights = ref(true)
 
   // --- Input mode ---
   const inputMode = ref<InputMode>('pointer')
-
-  // --- Hero showcase (auto-cycling curated cards on desktop startup) ---
-  const isHeroShowcaseActive = ref(false)
-
-  function stopHeroShowcase() {
-    isHeroShowcaseActive.value = false
-    if (cardDisplayMode.value === 'carousel') {
-      cardDisplayMode.value = isMobile ? 'single' : 'fan'
-    }
-  }
 
   // --- UI state ---
   /** Which page of the Tune drawer is showing; null when the drawer is closed. */
@@ -253,12 +228,8 @@ export const useAppStore = defineStore('app', () => {
     return result.map((i) => catalog[i]!.id)
   })
 
-  // --- Display card IDs (single = just center, fan = 7-card hand, carousel = 5-card coverflow) ---
+  // --- Display card IDs (single = just center, fan = 7-card hand, stack = 5-card pile) ---
   const displayCardIds = computed(() => {
-    if (cardDisplayMode.value === 'carousel') {
-      return carouselAllIds.value
-    }
-
     const catalog = CARD_CATALOG.value
     if (catalog.length === 0) return []
 
@@ -404,7 +375,6 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function toggleSlideshow() {
-    stopHeroShowcase()
     isSlideshowActive.value = !isSlideshowActive.value
   }
 
@@ -429,7 +399,6 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function selectFanCard(fanIndex: number) {
-    stopHeroShowcase()
     const ids = fanCardIds.value
     if (fanIndex >= 0 && fanIndex < ids.length) {
       currentCardId.value = ids[fanIndex]!
@@ -437,19 +406,11 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** Show one card from any set in single view (search result, carousel click). */
+  /** Show one card from any set in single view (a search result). */
   async function goToCard(setId: string, cardId: string) {
-    stopHeroShowcase()
     await switchSet(setId)
     currentCardId.value = cardId
     cardDisplayMode.value = 'single'
-  }
-
-  /** Click a carousel card → load its set, navigate to it, enter single mode. */
-  async function selectCarouselCard(compoundId: string) {
-    const sep = compoundId.indexOf(':')
-    if (sep < 0) return
-    await goToCard(compoundId.slice(0, sep), compoundId.slice(sep + 1))
   }
 
   // --- Persistence & address bar ---
@@ -463,6 +424,7 @@ export const useAppStore = defineStore('app', () => {
       renderMode: renderMode.value,
       isDimmed: isDimmed.value,
       isIdleFloatActive: isIdleFloatActive.value,
+      slideshowHighlights: slideshowHighlights.value,
       cardDisplayMode: cardDisplayMode.value,
       setId: currentSetId.value,
       cardId: currentCardId.value,
@@ -492,13 +454,12 @@ export const useAppStore = defineStore('app', () => {
     if (typeof saved.isIdleFloatActive === 'boolean') {
       isIdleFloatActive.value = saved.isIdleFloatActive
     }
+    if (typeof saved.slideshowHighlights === 'boolean') {
+      slideshowHighlights.value = saved.slideshowHighlights
+    }
     // Mobile always starts in single; desktop comes back in the view it was left in
-    if (
-      !isMobile &&
-      (saved.cardDisplayMode === 'fan' ||
-        saved.cardDisplayMode === 'single' ||
-        saved.cardDisplayMode === 'carousel')
-    ) {
+    // (a 'carousel' saved by an older build falls back to the default)
+    if (!isMobile && (saved.cardDisplayMode === 'fan' || saved.cardDisplayMode === 'single')) {
       cardDisplayMode.value = saved.cardDisplayMode
     }
     // A shared link (?set=…&card=…) wins over the saved position
@@ -543,13 +504,11 @@ export const useAppStore = defineStore('app', () => {
     window.addEventListener('pagehide', saveNow)
   }
 
-  /** Build a shareable URL for the card in front (the centre card in carousel). */
+  /** Build a shareable URL for the current card/set. */
   function shareUrl() {
-    const hero =
-      cardDisplayMode.value === 'carousel' ? carouselHeroCatalog.value[carouselIndex.value] : null
     const url = new URL(window.location.origin + window.location.pathname)
-    url.searchParams.set('set', hero?.setId ?? currentSetId.value)
-    url.searchParams.set('card', hero?.originalCardId ?? currentCardId.value)
+    url.searchParams.set('set', currentSetId.value)
+    url.searchParams.set('card', currentCardId.value)
     return url.toString()
   }
 
@@ -567,11 +526,6 @@ export const useAppStore = defineStore('app', () => {
     inspectedCardId,
     fanCardIds,
     stackCardIds,
-    carouselHeroCatalog,
-    carouselIndex,
-    isCarouselPaused,
-    carouselAllIds,
-    advanceCarousel,
     sceneSeed,
     inputMode,
     currentSetId,
@@ -579,9 +533,9 @@ export const useAppStore = defineStore('app', () => {
     tunePage,
     isPanelOpen,
     isTrackingActive,
-    isHeroShowcaseActive,
-    stopHeroShowcase,
     isSlideshowActive,
+    slideshowHighlights,
+    highlightIds,
     isDimmed,
     isIdleFloatActive,
     isPerfOverlayOpen,
@@ -621,7 +575,6 @@ export const useAppStore = defineStore('app', () => {
     setSceneMode,
     setHoveredFanCard,
     selectFanCard,
-    selectCarouselCard,
     shareUrl,
     enablePersistence,
   }

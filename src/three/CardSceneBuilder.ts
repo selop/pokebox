@@ -5,13 +5,8 @@ import type { useCardLoader } from '@/composables/useCardLoader'
 import type { ShaderStyle } from '@/types'
 import { buildCardMesh, CARD_ASPECT } from '@/three/buildCard'
 import { CARD_CATALOG } from '@/data/cardCatalog'
-import type { HeroCardEntry } from '@/data/heroShowcase'
 import { buildFanLayout } from '@/three/FanLayoutBuilder'
 import { buildStackLayout } from '@/three/StackLayoutBuilder'
-import {
-  buildCarouselLayout,
-  updateCarouselTargets as updateCarouselTargetsImpl,
-} from '@/three/CarouselLayoutBuilder'
 
 type CardLoaderInstance = ReturnType<typeof useCardLoader>
 
@@ -38,14 +33,6 @@ export class CardSceneBuilder {
       return buildStackLayout(scene, loader, this.store, introOrigin, (l, s) =>
         this.resolveExtraTextures(l, s),
       )
-    } else if (this.store.cardDisplayMode === 'carousel') {
-      return buildCarouselLayout(
-        scene,
-        loader,
-        this.store,
-        (l, s) => this.resolveExtraTextures(l, s),
-        (id) => this.getEffectiveShaderForHero(id),
-      )
     } else {
       return []
     }
@@ -54,11 +41,6 @@ export class CardSceneBuilder {
   private getEffectiveShader(cardId: string): ShaderStyle {
     const card = CARD_CATALOG.value.find((c) => c.id === cardId)
     return card?.holoType || 'illustration-rare'
-  }
-
-  private getEffectiveShaderForHero(compoundId: string): ShaderStyle {
-    const hero = this.store.carouselHeroCatalog.find((h: HeroCardEntry) => h.id === compoundId)
-    return hero?.holoType || 'illustration-rare'
   }
 
   private resolveExtraTextures(loader: CardLoaderInstance, effectiveShader: ShaderStyle) {
@@ -195,11 +177,6 @@ export class CardSceneBuilder {
     meshes.push(frontMesh)
 
     return meshes
-  }
-
-  /** Update carousel slot targets on existing meshes when carouselIndex changes. */
-  updateCarouselTargets(meshes: Mesh[]): void {
-    updateCarouselTargetsImpl(meshes, this.store)
   }
 
   /**

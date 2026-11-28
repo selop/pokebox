@@ -74,11 +74,12 @@ describe('store persistence', () => {
     expect(store.currentCardId).toBe('017')
   })
 
-  it('comes back in the carousel when it was left there', () => {
-    savePersistedState({ cardDisplayMode: 'carousel' })
+  it('falls back to the fan when an older build saved the removed carousel view', () => {
+    savePersistedState({ cardDisplayMode: 'carousel', slideshowHighlights: false })
     const store = useAppStore()
     store.enablePersistence()
-    expect(store.cardDisplayMode).toBe('carousel')
+    expect(store.cardDisplayMode).toBe('fan')
+    expect(store.slideshowHighlights).toBe(false)
   })
 
   it('ignores invalid saved values', () => {

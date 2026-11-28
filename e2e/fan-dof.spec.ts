@@ -70,7 +70,7 @@ test.describe('Fan-zoom DOF transition', () => {
   })
 
   test.beforeEach(async ({ page }) => {
-    // Navigate with set param to skip hero carousel and go straight to cards
+    // An unknown set param is ignored; the app loads its default set
     await page.goto('/?set=A1')
     await expect(page.locator('#canvas-container')).toBeVisible()
 

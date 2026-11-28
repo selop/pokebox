@@ -315,7 +315,6 @@ export class FanAnimator {
         if (zt.fanIndex >= 0 && zt.fanIndex < ids.length) {
           store.currentCardId = ids[zt.fanIndex]!
         }
-        store.stopHeroShowcase()
         this.fanZoomTransition = null
       }
     }

@@ -94,10 +94,10 @@ Cards are assigned a `holoType` automatically by `mapHoloType()` in `cardCatalog
 | Directory           | Role                                                                                                                                                         |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/stores/app.ts` | Single Pinia store — all global state (config incl. DOF/bloom/toneMapping, eye position, card selection, scene mode, set switching, mobile detection, panel toggles, pack opening animation state machine) |
-| `src/composables/`  | Vue composables: `useThreeScene` (scene + render loop), `useCardLoader` (texture loading), `useFaceTracking` (MediaPipe), `useKeyboard`, `useFullscreen`, `useUniformWatchers` (registry-driven config→uniform sync), `useSceneTimers` (slideshow/carousel/hero timers), `useSwipeGesture` (vertical swipe detection for mobile stack mode) |
-| `src/three/`        | Three.js builders: `buildCard` (card mesh + shader material), `buildBox` (shell geometry), `buildFurniture` (procedural objects), `CardSceneBuilder` (card scene orchestration — dispatches to layout builders), `CardNavigator` (card navigation), `MergeAnimator` (card transitions), `FanAnimator` (fan intro/hover/zoom animation), `FanLayoutBuilder` (fan arc layout), `StackAnimator` (stack intro/swipe animation), `StackLayoutBuilder` (stacked card layout for mobile), `CarouselLayoutBuilder` (carousel slot layout), `ShaderUniformUpdater` (per-frame uniform push), `geometryHelpers`, `utils` |
+| `src/composables/`  | Vue composables: `useThreeScene` (scene + render loop), `useCardLoader` (texture loading), `useFaceTracking` (MediaPipe), `useKeyboard`, `useFullscreen`, `useUniformWatchers` (registry-driven config→uniform sync), `useSceneTimers` (slideshow timer), `useSwipeGesture` (vertical swipe detection for mobile stack mode) |
+| `src/three/`        | Three.js builders: `buildCard` (card mesh + shader material), `buildBox` (shell geometry), `buildFurniture` (procedural objects), `CardSceneBuilder` (card scene orchestration — dispatches to layout builders), `CardNavigator` (card navigation), `MergeAnimator` (card transitions), `FanAnimator` (fan intro/hover/zoom animation), `FanLayoutBuilder` (fan arc layout), `StackAnimator` (stack intro/swipe animation), `StackLayoutBuilder` (stacked card layout for mobile), `ShaderUniformUpdater` (per-frame uniform push), `geometryHelpers`, `utils` |
 | `src/shaders/`      | GLSL fragment shaders; shared functions in `common/` subdir, included via `#include` (resolved by `vite-plugin-glsl`)                                        |
-| `src/data/`         | `cardCatalog.ts` (JSON-driven card catalog with `SET_REGISTRY` and `loadSetCatalog()`), `defaults.ts` (initial config values), `heroShowcase.ts` (curated hero cards and `buildHeroCatalog()`, which picks the carousel's cards for a set), `shaderRegistry.ts` (canonical uniform↔config mappings — single source of truth for all shader styles) |
+| `src/data/`         | `cardCatalog.ts` (JSON-driven card catalog with `SET_REGISTRY` and `loadSetCatalog()`), `defaults.ts` (initial config values), `highlights.ts` (`pickHighlights()`: a set's nine showiest cards, which the slideshow plays), `shaderRegistry.ts` (canonical uniform↔config mappings — single source of truth for all shader styles) |
 | `src/types/`        | TypeScript interfaces: `AppConfig`, `CardCatalogEntry`, `SetDefinition`, `SetCardJson`, `CardTransform`, `EyePosition`, `DerivedDimensions`, `HoloType`, `ShaderStyle`, `ToneMappingConfig` |
 | `docs/`             | `CARD-SETS.md` (card set system documentation, adding new sets), `SHADER-TESTING.md`                                                                         |
 
@@ -106,7 +106,7 @@ Cards are assigned a `holoType` automatically by `mapHoloType()` in `cardCatalog
 The card catalog is **JSON-driven and supports multiple sets**. Card sets are defined in `SET_REGISTRY` (`src/data/cardCatalog.ts`) and their metadata is fetched at runtime from JSON files under `public/<setId>/`.
 
 - `CARD_CATALOG` is a `shallowRef<CardCatalogEntry[]>` that updates reactively when switching sets
-- `loadSetCatalog(setId)` fetches the set's JSON (the request promise is cached, so concurrent callers share one download; set JSONs are 0.8–1 MB each and are only fetched when a set, the carousel or the all-set search needs them), filters to foil-only entries, picks the best foil variant per card number (priority: RAINBOW > non-FLAT_SILVER > FLAT_SILVER), and builds texture paths
+- `loadSetCatalog(setId)` fetches the set's JSON (the request promise is cached, so concurrent callers share one download; set JSONs are 0.8–1 MB each and are only fetched when a set or the all-set search needs them), filters to foil-only entries, picks the best foil variant per card number (priority: RAINBOW > non-FLAT_SILVER > FLAT_SILVER), and builds texture paths
 - File variant prefixes (e.g., `ph`, `std`, `mph`, `ph2`) are extracted from the JSON `longFormID` field by a set-code-agnostic regex in `extractPrefix()`
 
 Each `CardCatalogEntry` defines texture paths and shader type (relative to `public/`):
@@ -153,13 +153,11 @@ The config/displayCardIds watchers in `useThreeScene` skip rebuilds during `css-
 
 **Fan inspect**: Click a fan card (or highlight it with the arrow keys and press Enter) to zoom it to the centre; the display mode stays `fan`. `FanAnimator` writes the zooming/zoomed card to `store.inspectedCardId`, which drives the caption's Close button. Esc, Close, or a click outside the card returns it to the hand. Previous/next while inspecting runs the return and the next zoom side by side.
 
-**Mobile stack mode**: On mobile, pack opening enters `stack` mode instead of `fan` — 5 cards pile with visible edges, swipeable up/down to cycle. The top card flies off and reappears at the bottom. The dock's previous/next swipe the stack, and its view switch (Stack / Single / Carousel on mobile) leaves stack for single mode or the carousel. On mobile the Tune drawer is a bottom sheet with Look, Motion and the About link; "Your screen" and the Advanced pages are desktop-only (`v-if="!store.isMobile"`).
+**Mobile stack mode**: On mobile, pack opening enters `stack` mode instead of `fan` — 5 cards pile with visible edges, swipeable up/down to cycle. The top card flies off and reappears at the bottom. The dock's previous/next swipe the stack, and its view switch (Stack / Single on mobile) leaves stack for single mode. On mobile the Tune drawer is a bottom sheet with Look, Motion and the About link; "Your screen" and the Advanced pages are desktop-only (`v-if="!store.isMobile"`).
 
-### Carousel
+### Slideshow and highlights
 
-The carousel view is a cover-flow ring of up to nine cards from the **selected set**. `store.carouselHeroCatalog` is a computed built by `buildHeroCatalog(setId, catalog)` in `src/data/heroShowcase.ts`: the curated `HERO_SHOWCASE` picks for that set first, then the set's showiest foils (ranked by holo type, highest card numbers first). It needs no loading of its own, follows set switches, and resets `carouselIndex`. Entries use compound ids (`setId:cardId`).
-
-The center card is full-size and face-on; side cards are smaller, Y-rotated and Z-recessed (`computeCarouselSlot`; the ring is at least 1.4 card widths wide so it also works in portrait). All cards are built once; `updateCarouselTargets()` updates lerp targets and the animation loop slides cards to new positions. It auto-rotates every 5.5s unless `store.isCarouselPaused` (Space, or "Pause rotation" in the caption); previous/next rotate manually and reset the timer. Clicking a card opens it in single view. Desktop comes back in the carousel if it was left there. `isHeroShowcaseActive` / `stopHeroShowcase()` remain from the old startup showcase; nothing sets the flag, and `stopHeroShowcase()` just leaves the carousel view.
+There is no carousel view any more (removed in favour of the slideshow; a `'carousel'` saved by an older build falls back to the fan). In single view the dock's Play button runs the slideshow (`useSceneTimers`, one step every 3s, Space toggles it). By default it plays the set's **highlights**: `store.highlightIds`, from `pickHighlights(setId, catalog)` in `src/data/highlights.ts` — the hand-picked `HIGHLIGHT_PICKS` for the set first, then its showiest foils by holo type and card number, nine at most. From a card that isn't a highlight it leads into the first one, then loops. `store.slideshowHighlights` (a switch in Tune → Look, persisted) turns that off, and the slideshow steps through every card instead. Both go through `CardNavigator` (`goTo(id)` / `navigate(dir)`), so each step gets the fade transition.
 
 ### Toolbar, dock and caption
 
@@ -172,21 +170,21 @@ On mobile, both zones collapse into a single flex-wrap container.
 
 Everything anchored to the bottom edge lives in `App.vue`'s `.bottom-stack` (a fixed, click-through flex column), so nothing hard-codes the dock's height:
 
-- **`CardCaption.vue`** — names the card in front plus the one action of the view: Close (inspecting a fan card, fixed to the right of the card on wide screens) or Pause/Resume rotation (carousel). Single view has no caption.
+- **`CardCaption.vue`** — names the card in front plus the one action of the view: Close (inspecting a fan card; fixed to the right of the card on wide screens). No other view has a caption.
 - **`InstructionsModal.vue`** — the head-tracking / motion prompt card.
-- **`CardDock.vue`** — the same controls in every view: previous card, view switch (Fan / Single / Carousel; Stack replaces Fan on mobile), search across all sets (loads every set catalog on first focus), share, next card. In single view it also holds Play/Stop slideshow, and on wide screens (`.dock--side-arrows`, not while Tune is open) the previous/next buttons are fixed to the left and right of the card instead of sitting in the dock. Choosing the active Fan/Stack again deals a new hand.
+- **`CardDock.vue`** — the same controls in every view: previous card, view switch (Fan / Single; Stack replaces Fan on mobile), search across all sets (loads every set catalog on first focus), share, next card. In single view it also holds the slideshow button ("Play highlights" or "Play slideshow"), and on wide screens (`.dock--side-arrows`, not while Tune is open) the previous/next buttons are fixed to the left and right of the card instead of sitting in the dock. Choosing the active Fan/Stack again deals a new hand.
 
 **Tune drawer** (`TuneDrawer.vue`) is the only settings surface. `store.tunePage` (`null` = closed, `'main'`, or an Advanced page) drives it:
 
 - **About page** (`about`, linked from the bottom of the main page, also on mobile): what Pokebox is, privacy (video stays on the device; the load-timing line only shows when `VITE_OTEL_COLLECTOR_URL` is set), credits. Keep it true when tracking, storage or telemetry change.
-- **Main page:** Look (holo intensity, box depth, card float, wireframe box = `renderMode: 'xray'`), Head tracking / Motion (status, Turn on/off, movement scale), Your screen (preset picker that writes `screenWidthCm`/`screenHeightCm`, cm sliders only for "Custom size", viewing distance), Advanced links, Reset to defaults.
+- **Main page:** Look (holo intensity, box depth, card float, slideshow highlights, wireframe box = `renderMode: 'xray'`), Head tracking / Motion (status, Turn on/off, movement scale), Your screen (preset picker that writes `screenWidthCm`/`screenHeightCm`, cm sliders only for "Custom size", viewing distance), Advanced links, Reset to defaults.
 - **Advanced pages:** `position` (scene mode, card transform, lighting — defined as slider arrays in `TuneDrawer.vue`), `foil` (`ShaderControlsPanel.vue`: per-foil slider sections, a foil picker that follows the card in front, Copy settings, Reset this foil), `graphics` (`GraphicsPanel.vue`), `tracking` (smoothing, webcam offsets; `store.isPanelOpen` is true only here, which shows `VideoFeed` and `TrackingData`).
 - Every slider is a `tune/TuneSlider.vue` (label tied to the input). The shared `.tune-*` styles live unscoped in `TuneDrawer.vue`, nested under `.tune-drawer`.
 - The drawer takes Esc first (capture-phase handler), as does the pack modal. "Turn off" calls `useFaceTracking().stop()`, which releases the camera stream.
 
 Previous/next go through `store.stepCard(dir)`, and Close through `store.closeInspect()`; both are implemented in `useThreeScene` (they need the animators) and registered with `store.registerSceneActions()`.
 
-**Keys** (`useThreeScene.onKeydown`, ignored while typing in an input): ←/→ or B/N previous/next card, Enter inspects the highlighted fan card, Esc closes it, Space toggles the slideshow (single) or the carousel rotation, `/` focuses search (`CardDock`), M merges layers (single). The eye moves with A/D, W/S and Q/E (depth), P toggles the perf overlay (`useKeyboardControls`).
+**Keys** (`useThreeScene.onKeydown`, ignored while typing in an input): ←/→ or B/N previous/next card, Enter inspects the highlighted fan card, Esc closes it, Space toggles the slideshow (single), `/` focuses search (`CardDock`), M merges layers (single). The eye moves with A/D, W/S and Q/E (depth), P toggles the perf overlay (`useKeyboardControls`).
 
 ### Theme
 
@@ -196,7 +194,7 @@ The interface is light and playful to match the franchise: white "menu box" pane
 
 - Interface text is M PLUS Rounded 1c at 13–14px (16px for mobile inputs); controls are at least 44px tall with a visible `:focus-visible` outline; every slider is a `TuneSlider` so it has a label.
 - Toggles are labelled with what they will do ("Dim lights" / "Brighten lights", "Play slideshow" / "Stop slideshow").
-- **Reduced motion:** `utils/reducedMotion.ts` exposes a live `prefersReducedMotion` ref. With it on, pointer parallax travels 40% as far, the idle float and the carousel's front-card float stop, and the carousel starts paused. `app.css` cuts CSS transitions and animations globally, so the pack-opening shake and flash finish at once (the pack state machine runs on timers, not animation events).
+- **Reduced motion:** `utils/reducedMotion.ts` exposes a live `prefersReducedMotion` ref. With it on, pointer parallax travels 40% as far, and the idle float stops. `app.css` cuts CSS transitions and animations globally, so the pack-opening shake and flash finish at once (the pack state machine runs on timers, not animation events).
 - Overlays take Esc in order: pack modal and Tune drawer first (capture phase), then an inspected fan card, then the prompt card.
 
 ### State-driven rebuilds
@@ -227,8 +225,7 @@ The app is containerized with Docker (`Dockerfile` + `docker-compose.yml`):
 - MediaPipe is dynamically imported to avoid bundling the full library
 - The OpenTelemetry SDK (`src/telemetrySdk.ts`) is its own chunk, imported by `src/telemetry.ts` only when `VITE_OTEL_COLLECTOR_URL` is set; `tracer` works before it arrives (spans are no-ops until the provider registers)
 - Mobile detection (`store.isMobile`) is evaluated once in the Pinia store; on mobile, `cardDisplayMode` defaults to `'single'` and the dock's view switch offers Stack / Single
-- Card display modes: `single` (one card), `fan` (7-card hand), `stack` (5-card swipeable pile for mobile), `carousel` (cover-flow hero showcase across multiple sets)
-- Carousel cards use compound IDs (`setId:cardId`) for their meshes and textures; `clearCache()` drops them with everything else on a set switch
+- Card display modes: `single` (one card), `fan` (7-card hand), `stack` (5-card swipeable pile for mobile)
 
 ## Testing
 

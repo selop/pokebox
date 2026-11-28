@@ -14,7 +14,6 @@ const store = useAppStore()
 const views = computed<{ value: CardDisplayMode; label: string }[]>(() => [
   store.isMobile ? { value: 'stack', label: 'Stack' } : { value: 'fan', label: 'Fan' },
   { value: 'single', label: 'Single' },
-  { value: 'carousel', label: 'Carousel' },
 ])
 
 function setView(mode: CardDisplayMode) {
@@ -23,7 +22,6 @@ function setView(mode: CardDisplayMode) {
     if (mode === 'fan' || mode === 'stack') store.randomizeSeed()
     return
   }
-  store.stopHeroShowcase()
   store.cardDisplayMode = mode
 }
 
@@ -177,12 +175,16 @@ const hint = computed(() => {
   switch (store.cardDisplayMode) {
     case 'fan':
       return `${store.isTrackingActive ? 'Move your head' : 'Move the mouse'} to look around · Click a card to inspect · Arrow keys pick a card`
-    case 'carousel':
-      return `Arrow keys change card · Space ${store.isCarouselPaused ? 'resumes' : 'pauses'} · Click a card to open it`
     default:
-      return 'Arrow keys change card · / to search · Space plays the slideshow'
+      return `Arrow keys change card · / to search · Space plays ${store.slideshowHighlights ? 'the highlights' : 'the slideshow'}`
   }
 })
+
+// --- Slideshow (single view): the set's highlights by default, every card if Tune says so ---
+const slideshowLabel = computed(
+  () =>
+    `${store.isSlideshowActive ? 'Stop' : 'Play'} ${store.slideshowHighlights ? 'highlights' : 'slideshow'}`,
+)
 </script>
 
 <template>
@@ -293,16 +295,14 @@ const hint = computed(() => {
       <button
         v-if="store.cardDisplayMode === 'single'"
         class="dock-btn slideshow-btn"
-        :aria-label="store.isSlideshowActive ? 'Stop slideshow' : 'Play slideshow'"
+        :aria-label="slideshowLabel"
         @mousedown.prevent
         @click="store.toggleSlideshow()"
       >
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
           <path :d="store.isSlideshowActive ? 'M7 7h10v10H7Z' : 'M8 5v14l11-7Z'" />
         </svg>
-        <span class="share-label">{{
-          store.isSlideshowActive ? 'Stop slideshow' : 'Play slideshow'
-        }}</span>
+        <span class="share-label">{{ slideshowLabel }}</span>
       </button>
 
       <button
@@ -330,8 +330,7 @@ const hint = computed(() => {
   max-width: 100%;
   pointer-events: auto;
   color: var(--ink);
-  font-family:
-    var(--font);
+  font-family: var(--font);
   font-size: 14px;
 }
 

@@ -338,7 +338,7 @@ export type TrackingError =
   | 'motion-unsupported'
 export type SceneMode = 'furniture' | 'cards'
 export type RenderMode = 'xray' | 'solid'
-export type CardDisplayMode = 'single' | 'fan' | 'carousel' | 'stack'
+export type CardDisplayMode = 'single' | 'fan' | 'stack'
 export type ShaderStyle =
   | 'illustration-rare'
   | 'regular-holo'

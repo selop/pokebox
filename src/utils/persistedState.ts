@@ -14,6 +14,7 @@ export interface PersistedState {
   renderMode?: unknown
   isDimmed?: unknown
   isIdleFloatActive?: unknown
+  slideshowHighlights?: unknown
   cardDisplayMode?: unknown
   setId?: unknown
   cardId?: unknown

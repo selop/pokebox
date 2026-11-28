@@ -210,10 +210,6 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     if (store.sceneMode !== 'cards') return
     const meshes = cardMeshes.value
     switch (store.cardDisplayMode) {
-      case 'carousel':
-        store.advanceCarousel(dir)
-        sceneTimers.resetCarouselTimer()
-        break
       case 'fan': {
         const n = meshes.length
         if (n === 0 || isFanIntroPlaying() || fanAnimator.isZooming) return
@@ -239,7 +235,6 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       default:
         cardNavigator.navigate(dir)
         store.isSlideshowActive = false
-        store.stopHeroShowcase()
     }
   }
 
@@ -249,20 +244,6 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     fanAnimator.startReturnToFan(cardMeshes.value)
   }
   store.registerSceneActions({ stepCard, closeInspect })
-
-  function onCarouselClick(e: MouseEvent) {
-    if (store.cardDisplayMode !== 'carousel' || !camera) return
-    if (e.button !== 0) return
-    mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1
-    mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1
-    raycaster.setFromCamera(mouseNDC, camera)
-    const intersects = raycaster.intersectObjects(cardMeshes.value)
-    if (intersects.length === 0) return
-    const compoundId = intersects[0]!.object.userData.cardId as string | undefined
-    if (compoundId && compoundId.includes(':')) {
-      store.selectCarouselCard(compoundId)
-    }
-  }
 
   /** Click on empty box space → return to fan (desktop only). */
   function onSceneClick(e: MouseEvent) {
@@ -391,7 +372,6 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     window.addEventListener('keydown', onKeydown)
     renderer.domElement.addEventListener('mousemove', onFanMouseMove)
     renderer.domElement.addEventListener('click', onFanClick)
-    renderer.domElement.addEventListener('click', onCarouselClick)
     renderer.domElement.addEventListener('click', onSceneClick)
     renderer.domElement.addEventListener('touchstart', onFanTouchStart)
   }
@@ -565,47 +545,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
 
     const baseRotY = cardAngle + (store.cardTransform.rotY * Math.PI) / 180
 
-    if (store.cardDisplayMode === 'carousel') {
-      // Carousel mode: smooth slide animation — lerp each card toward its target slot
-      const peekSpeed = 1 - Math.pow(0.001, dt)
-      let frontMesh: Mesh | null = null
-      let frontAbsRotY = Infinity
-      for (const mesh of meshes) {
-        const target = mesh.userData.carouselTarget as
-          | { x: number; y: number; z: number; rotY: number; scale: number }
-          | undefined
-        if (!target) continue
-        // Lerp position
-        mesh.position.x += (target.x - mesh.position.x) * peekSpeed
-        mesh.position.y += (target.y - mesh.position.y) * peekSpeed
-        mesh.position.z += (target.z - mesh.position.z) * peekSpeed
-        // Lerp scale
-        const s = mesh.scale.x + (target.scale - mesh.scale.x) * peekSpeed
-        mesh.scale.setScalar(s)
-        // Lerp Y rotation (shortest path)
-        let rotDiff = target.rotY - mesh.rotation.y
-        while (rotDiff > Math.PI) rotDiff -= Math.PI * 2
-        while (rotDiff < -Math.PI) rotDiff += Math.PI * 2
-        mesh.rotation.y += rotDiff * peekSpeed
-        // Gentle tilt from head tracking
-        mesh.rotation.x = tilt.state.rotateX * 0.3
-        // Track front card (smallest |rotY| = closest to viewer)
-        const absRotY = Math.abs(target.rotY)
-        if (absRotY < frontAbsRotY) {
-          frontAbsRotY = absRotY
-          frontMesh = mesh
-        }
-      }
-      // Float animation on the front (prime spot) card
-      if (frontMesh && !prefersReducedMotion.value) {
-        const dims = store.dimensions
-        const amp = dims.screenH * 0.001
-        frontMesh.rotation.y += Math.sin(time * 0.7) * 0.025
-        frontMesh.rotation.x += Math.sin(time * 0.9 + 0.5) * 0.01
-        frontMesh.position.x += Math.sin(time * 1.9) * amp * 1.0
-        frontMesh.position.y += Math.sin(time * 1.4 + 1.0) * amp
-      }
-    } else if (store.cardDisplayMode === 'fan') {
+    if (store.cardDisplayMode === 'fan') {
       fanAnimator.tick(meshes, time, dt, tilt.state)
     } else if (store.cardDisplayMode === 'stack') {
       stackAnimator.tick(meshes, time, dt, tilt.state)
@@ -841,9 +781,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
         break
       case ' ':
         if (tag === 'BUTTON') return
-        if (mode === 'single') store.toggleSlideshow()
-        else if (mode === 'carousel') store.isCarouselPaused = !store.isCarouselPaused
-        else return
+        if (mode !== 'single') return
+        store.toggleSlideshow()
         e.preventDefault()
         break
       default:
@@ -891,12 +830,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       store.cardTransform.rotY,
     ],
     () => {
-      if (
-        store.cardDisplayMode === 'fan' ||
-        store.cardDisplayMode === 'carousel' ||
-        store.cardDisplayMode === 'stack'
-      )
-        return
+      if (store.cardDisplayMode === 'fan' || store.cardDisplayMode === 'stack') return
       const meshes = cardMeshes.value
       if (!meshes.length) return
       const dims = store.dimensions
@@ -926,14 +860,9 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       // During pack opening, the cascade phase handles the rebuild with intro origin
       const phase = store.packOpeningPhase
       if (phase === 'css-anim' || phase === 'waiting-load') return
-      if (store.cardDisplayMode === 'carousel') {
-        const entries = store.carouselHeroCatalog.filter((e) => ids.includes(e.id))
-        cardLoader.loadHeroCards(entries).then(() => rebuildCardsOnly())
-      } else {
-        loadForDisplay(ids).then(() => {
-          rebuildCardsOnly()
-        })
-      }
+      loadForDisplay(ids).then(() => {
+        rebuildCardsOnly()
+      })
     },
   )
 
@@ -959,19 +888,10 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     },
   )
 
-  // Watch carousel index — update slot targets on existing meshes (no rebuild)
-  watch(
-    () => store.carouselIndex,
-    () => {
-      if (store.cardDisplayMode !== 'carousel') return
-      cardSceneBuilder.updateCarouselTargets(cardMeshes.value)
-    },
-  )
-
   // Register shader uniform watchers (push store config changes to shader uniforms)
   useUniformWatchers(store, cardMeshes)
 
-  // Register slideshow, carousel, and hero showcase timers
+  // Register the slideshow timer
   const sceneTimers = useSceneTimers(store, cardNavigator)
 
   function dispose() {
@@ -981,7 +901,6 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     window.removeEventListener('keydown', onKeydown)
     renderer?.domElement.removeEventListener('mousemove', onFanMouseMove)
     renderer?.domElement.removeEventListener('click', onFanClick)
-    renderer?.domElement.removeEventListener('click', onCarouselClick)
     renderer?.domElement.removeEventListener('click', onSceneClick)
     renderer?.domElement.removeEventListener('touchstart', onFanTouchStart)
     mouseTilt.detach()
@@ -1004,16 +923,12 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       getCardMeshes: () =>
         cardMeshes.value.map((m) => ({
           id: m.userData.cardId as string,
-          heroIndex: m.userData.carouselHeroIndex as number | undefined,
           fanIndex: m.userData.fanIndex as number | undefined,
           x: m.position.x,
           y: m.position.y,
           z: m.position.z,
           scaleX: m.scale.x,
           rotY: m.rotation.y,
-          target: m.userData.carouselTarget as
-            | { x: number; y: number; z: number; rotY: number; scale: number }
-            | undefined,
         })),
       getFanDofState: () => ({
         fanDofMaxBlur,

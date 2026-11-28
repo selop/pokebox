@@ -132,21 +132,13 @@ describe('CardCaption', () => {
     expect(mount(CardCaption).find('.caption').exists()).toBe(false)
     expect(dock.find('.dock').classes()).toContain('dock--side-arrows')
     const btn = dock.find('.slideshow-btn')
-    expect(btn.text()).toBe('Play slideshow')
+    expect(btn.text()).toBe('Play highlights')
     await btn.trigger('click')
     expect(store.isSlideshowActive).toBe(true)
-    expect(btn.text()).toBe('Stop slideshow')
-  })
+    expect(btn.text()).toBe('Stop highlights')
 
-  it('names the centre carousel card and shares it, not the last single card', () => {
-    // The carousel follows the selected set; 161 is a curated pick for this one
-    catalog.CARD_CATALOG.value = [entry('001', 'Exeggcute'), entry('161', 'Umbreon ex')]
-    store.currentSetId = 'sv8-5_en'
-    store.currentCardId = '001'
-    store.cardDisplayMode = 'carousel'
-    const wrapper = mount(CardCaption)
-    expect(wrapper.find('h1').text()).toBe('Umbreon ex')
-    expect(wrapper.find('.caption-text p').text()).toBe('Prismatic Evolutions · #161')
-    expect(new URL(store.shareUrl()).search).toBe('?set=sv8-5_en&card=161')
+    store.slideshowHighlights = false
+    await dock.vm.$nextTick()
+    expect(btn.text()).toBe('Stop slideshow')
   })
 })

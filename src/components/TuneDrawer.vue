@@ -204,6 +204,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
             />
           </label>
           <label class="tune-row">
+            <span>Slideshow plays only the set's highlights</span>
+            <input
+              v-model="store.slideshowHighlights"
+              type="checkbox"
+              role="switch"
+              class="tune-switch"
+            />
+          </label>
+          <label class="tune-row">
             <span>Show the box as a wireframe</span>
             <input
               type="checkbox"
@@ -453,15 +462,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
   background: var(--paper);
   border-left: 2px solid var(--ink);
   color: var(--ink);
-  font-family:
-    var(--font);
+  font-family: var(--font);
   font-size: 14px;
   outline: none;
 
   h2 {
     margin: 0;
-    font:
-      800 20px var(--font);
+    font: 800 20px var(--font);
   }
 
   h3 {

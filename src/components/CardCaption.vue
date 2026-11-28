@@ -3,26 +3,15 @@ import { computed } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { CARD_CATALOG, cardName, SET_REGISTRY } from '@/data/cardCatalog'
 
-// Names the card in front and carries the one action that belongs to the
-// view: Close (inspecting a fan card) or pausing the rotation (carousel).
-// Single view has no caption; its slideshow button is in the dock.
+// Names the fan card being inspected and carries its Close button.
+// Single view has no caption.
 
 const store = useAppStore()
 
 const setLabel = (id: string) => SET_REGISTRY.find((s) => s.id === id)?.label ?? ''
 
-const kind = computed<'inspect' | 'carousel' | null>(() => {
-  if (store.inspectedCardId) return 'inspect'
-  return store.cardDisplayMode === 'carousel' ? 'carousel' : null
-})
-
 const card = computed(() => {
-  if (kind.value === 'carousel') {
-    const hero = store.carouselHeroCatalog[store.carouselIndex]
-    return hero && { name: cardName(hero), set: setLabel(hero.setId), id: hero.originalCardId }
-  }
-  const id = store.inspectedCardId ?? store.currentCardId
-  const entry = CARD_CATALOG.value.find((c) => c.id === id)
+  const entry = CARD_CATALOG.value.find((c) => c.id === store.inspectedCardId)
   return entry && { name: cardName(entry), set: setLabel(store.currentSetId), id: entry.id }
 })
 </script>
@@ -31,9 +20,9 @@ const card = computed(() => {
   <!-- With the Tune drawer open there is no room beside the card, so the
        caption drops its side placement and joins the bottom stack -->
   <section
-    v-if="kind && card"
+    v-if="card"
     class="caption"
-    :class="store.tunePage ? 'caption--inline' : `caption--${kind}`"
+    :class="{ 'caption--inspect': !store.tunePage }"
     aria-label="Current card"
   >
     <div class="caption-text">
@@ -42,25 +31,15 @@ const card = computed(() => {
     </div>
 
     <div class="caption-actions">
-      <template v-if="kind === 'inspect'">
-        <button class="caption-btn close-inspect" @click="store.closeInspect()">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
-          <span>Close</span>
-        </button>
-      </template>
-      <template v-else>
-        <button class="caption-btn" @click="store.isCarouselPaused = !store.isCarouselPaused">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
-            <path :d="store.isCarouselPaused ? 'M8 5v14l11-7Z' : 'M8 5v14M16 5v14'" />
-          </svg>
-          <span>{{ store.isCarouselPaused ? 'Resume rotation' : 'Pause rotation' }}</span>
-        </button>
-      </template>
+      <button class="caption-btn close-inspect" @click="store.closeInspect()">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+        <span>Close</span>
+      </button>
     </div>
 
-    <p v-if="kind === 'inspect'" class="caption-hint">Or press Esc, or click outside the card.</p>
+    <p class="caption-hint">Or press Esc, or click outside the card.</p>
   </section>
 </template>
 
@@ -81,14 +60,12 @@ const card = computed(() => {
   box-shadow: var(--lift);
   pointer-events: auto;
   color: var(--ink);
-  font-family:
-    var(--font);
+  font-family: var(--font);
 }
 
 h1 {
   margin: 0;
-  font:
-    800 22px var(--font);
+  font: 800 22px var(--font);
 }
 
 p {
