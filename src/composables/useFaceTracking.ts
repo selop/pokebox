@@ -70,6 +70,7 @@ export function useFaceTracking(videoRef: Ref<HTMLVideoElement | null>) {
         videoElement.onloadedmetadata = () => r()
       })
 
+      store.inputMode = 'camera'
       store.isTrackingActive = true
       store.statusText = 'Tracking active'
       store.showInstructions = false

@@ -11,8 +11,8 @@ test.describe('Mobile stack cards', () => {
   test.beforeEach(async ({ page }) => {
     await page.goto('/')
     await expect(page.locator('#canvas-container')).toBeVisible()
-    // Dismiss instructions overlay
-    await page.locator('.instructions .close-btn').click()
+    // Dismiss the motion prompt
+    await page.locator('.instructions .dismiss-btn').click()
   })
 
   test('pack opening enters stack mode and hides modal', async ({ page }) => {

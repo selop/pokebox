@@ -74,10 +74,10 @@ test.describe('Fan-zoom DOF transition', () => {
     await page.goto('/?set=A1')
     await expect(page.locator('#canvas-container')).toBeVisible()
 
-    // Dismiss instructions modal
-    const startBtn = page.locator('.start-btn')
-    if (await startBtn.isVisible()) {
-      await startBtn.click()
+    // Dismiss the head-tracking prompt (it no longer blocks the scene, but keep the view clean)
+    const dismissBtn = page.locator('.instructions .dismiss-btn')
+    if (await dismissBtn.isVisible()) {
+      await dismissBtn.click()
     }
 
     // Switch to fan mode

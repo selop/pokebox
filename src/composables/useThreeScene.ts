@@ -43,6 +43,7 @@ import { useCardLoader } from './useCardLoader'
 import { useUniformWatchers } from './useUniformWatchers'
 import { useSceneTimers } from './useSceneTimers'
 import { useMouseTilt } from './useMouseTilt'
+import { usePointerParallax } from './usePointerParallax'
 import { useSwipeGesture } from './useSwipeGesture'
 import { useGyroscope } from './useGyroscope'
 import { perfTracker } from '@/utils/perfTracker'
@@ -79,6 +80,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   let wallTexture: Texture | null = null
   const mouseTilt = useMouseTilt()
   const gyroscope = useGyroscope()
+  const pointerParallax = usePointerParallax()
 
   // Fan raycasting state
   const raycaster = new Raycaster()
@@ -254,6 +256,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     renderer.toneMappingExposure = Math.pow(2, store.config.toneMapping.exposure)
     container.appendChild(renderer.domElement)
     mouseTilt.attach(renderer.domElement)
+    pointerParallax.attach(renderer.domElement)
     swipeGesture.attach(renderer.domElement)
 
     camera = new PerspectiveCamera(
@@ -917,6 +920,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     renderer?.domElement.removeEventListener('click', onSceneClick)
     renderer?.domElement.removeEventListener('touchstart', onFanTouchStart)
     mouseTilt.detach()
+    pointerParallax.detach()
     swipeGesture.detach()
     gyroscope.stop()
     bloomPass?.dispose()

@@ -82,7 +82,7 @@ export const useAppStore = defineStore('app', () => {
   const setLoading = ref(false)
 
   // --- Input mode ---
-  const inputMode = ref<InputMode>('keyboard')
+  const inputMode = ref<InputMode>('pointer')
 
   // --- Hero showcase (auto-cycling curated cards on desktop startup) ---
   const isHeroShowcaseActive = ref(false)
@@ -104,6 +104,7 @@ export const useAppStore = defineStore('app', () => {
   const isIdleFloatActive = ref(true)
   const isPerfOverlayOpen = ref(false)
   const statusText = ref('Waiting for camera')
+  /** Whether the non-blocking head-tracking / motion prompt card is shown. */
   const showInstructions = ref(true)
   const showBoosterModal = ref(false)
 

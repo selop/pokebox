@@ -155,13 +155,8 @@ export class FanAnimator {
     const hoveredIdx = store.hoveredFanCard
     const introPlaying = this.isIntroPlaying(meshes)
 
-    // Track intro completion — delay until instructions modal is dismissed
-    if (
-      !introPlaying &&
-      this.introFinishedTime === null &&
-      meshes.length > 0 &&
-      !store.showInstructions
-    ) {
+    // Track intro completion
+    if (!introPlaying && this.introFinishedTime === null && meshes.length > 0) {
       if (meshes.some((m) => m.userData.fanRest)) {
         this.introFinishedTime = time
       }
