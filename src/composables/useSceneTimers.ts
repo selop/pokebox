@@ -1,10 +1,9 @@
 import { watch } from 'vue'
 import type { useAppStore } from '@/stores/app'
 import type { CardNavigator } from '@/three/CardNavigator'
-import { loadHeroCatalog } from '@/data/heroShowcase'
 
 /**
- * Manages slideshow, carousel auto-advance, and hero showcase lifecycle timers.
+ * Manages the slideshow and carousel auto-advance timers.
  * Extracted from useThreeScene for single responsibility.
  */
 export function useSceneTimers(
@@ -50,41 +49,17 @@ export function useSceneTimers(
     }
   }
 
-  // Hero showcase: on desktop startup, load hero catalog and enter carousel mode
+  // Hero showcase: entering it means the carousel view
   watch(
     () => store.isHeroShowcaseActive,
-    async (active) => {
-      if (active) {
-        const catalog = await loadHeroCatalog()
-        store.carouselHeroCatalog = catalog
-        store.cardDisplayMode = 'carousel'
-      } else {
-        if (carouselInterval) {
-          clearInterval(carouselInterval)
-          carouselInterval = null
-        }
-      }
+    (active) => {
+      if (active) store.cardDisplayMode = 'carousel'
     },
     { immediate: true },
   )
 
-  // Watch carousel mode to manage auto-advance timer and ensure hero catalog is loaded
-  watch(
-    () => store.cardDisplayMode === 'carousel',
-    async (isCarousel) => {
-      if (carouselInterval) {
-        clearInterval(carouselInterval)
-        carouselInterval = null
-      }
-      if (isCarousel) {
-        if (store.carouselHeroCatalog.length === 0) {
-          const catalog = await loadHeroCatalog()
-          store.carouselHeroCatalog = catalog
-        }
-        carouselInterval = setInterval(advanceUnlessPaused, 5500)
-      }
-    },
-  )
+  // Auto-advance runs while the carousel shows (immediate: the view can be restored on load)
+  watch(() => store.cardDisplayMode === 'carousel', resetCarouselTimer, { immediate: true })
 
   function dispose() {
     if (slideshowInterval) clearInterval(slideshowInterval)

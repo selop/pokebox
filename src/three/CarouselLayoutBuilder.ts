@@ -31,7 +31,9 @@ export function computeCarouselSlot(
   screenW: number,
 ): CarouselSlotTarget {
   // Elliptical merry-go-round: all cards placed on a ring in the XZ plane.
-  const radiusX = screenW * 0.4
+  // In a tall window 40% of the width is less than a card, and the neighbours
+  // would sit on top of the centre card; keep them at least 1.4 card widths out
+  const radiusX = Math.max(screenW * 0.4, centerCardW * 1.4)
   const radiusZ = boxD * 0.25
   const ellipseCenterZ = baseZ - radiusZ // front card sits at baseZ
 

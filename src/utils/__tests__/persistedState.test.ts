@@ -74,8 +74,16 @@ describe('store persistence', () => {
     expect(store.currentCardId).toBe('017')
   })
 
+  it('comes back in the carousel when it was left there', () => {
+    savePersistedState({ cardDisplayMode: 'carousel' })
+    const store = useAppStore()
+    store.enablePersistence()
+    expect(store.cardDisplayMode).toBe('carousel')
+  })
+
   it('ignores invalid saved values', () => {
-    savePersistedState({ renderMode: 'neon', cardDisplayMode: 'carousel', setId: 'nope' })
+    // 'stack' is a real view, but a phone-only one
+    savePersistedState({ renderMode: 'neon', cardDisplayMode: 'stack', setId: 'nope' })
     const store = useAppStore()
     const defaultSet = store.currentSetId
     store.enablePersistence()

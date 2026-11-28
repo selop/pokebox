@@ -97,7 +97,7 @@ Cards are assigned a `holoType` automatically by `mapHoloType()` in `cardCatalog
 | `src/composables/`  | Vue composables: `useThreeScene` (scene + render loop), `useCardLoader` (texture loading), `useFaceTracking` (MediaPipe), `useKeyboard`, `useFullscreen`, `useUniformWatchers` (registry-driven config→uniform sync), `useSceneTimers` (slideshow/carousel/hero timers), `useSwipeGesture` (vertical swipe detection for mobile stack mode) |
 | `src/three/`        | Three.js builders: `buildCard` (card mesh + shader material), `buildBox` (shell geometry), `buildFurniture` (procedural objects), `CardSceneBuilder` (card scene orchestration — dispatches to layout builders), `CardNavigator` (card navigation), `MergeAnimator` (card transitions), `FanAnimator` (fan intro/hover/zoom animation), `FanLayoutBuilder` (fan arc layout), `StackAnimator` (stack intro/swipe animation), `StackLayoutBuilder` (stacked card layout for mobile), `CarouselLayoutBuilder` (carousel slot layout), `ShaderUniformUpdater` (per-frame uniform push), `geometryHelpers`, `utils` |
 | `src/shaders/`      | GLSL fragment shaders; shared functions in `common/` subdir, included via `#include` (resolved by `vite-plugin-glsl`)                                        |
-| `src/data/`         | `cardCatalog.ts` (JSON-driven card catalog with `SET_REGISTRY` and `loadSetCatalog()`), `defaults.ts` (initial config values), `heroShowcase.ts` (curated cross-set hero cards for carousel), `shaderRegistry.ts` (canonical uniform↔config mappings — single source of truth for all shader styles) |
+| `src/data/`         | `cardCatalog.ts` (JSON-driven card catalog with `SET_REGISTRY` and `loadSetCatalog()`), `defaults.ts` (initial config values), `heroShowcase.ts` (curated hero cards and `buildHeroCatalog()`, which picks the carousel's cards for a set), `shaderRegistry.ts` (canonical uniform↔config mappings — single source of truth for all shader styles) |
 | `src/types/`        | TypeScript interfaces: `AppConfig`, `CardCatalogEntry`, `SetDefinition`, `SetCardJson`, `CardTransform`, `EyePosition`, `DerivedDimensions`, `HoloType`, `ShaderStyle`, `ToneMappingConfig` |
 | `docs/`             | `CARD-SETS.md` (card set system documentation, adding new sets), `SHADER-TESTING.md`                                                                         |
 
@@ -153,11 +153,13 @@ The config/displayCardIds watchers in `useThreeScene` skip rebuilds during `css-
 
 **Fan inspect**: Click a fan card (or highlight it with the arrow keys and press Enter) to zoom it to the centre; the display mode stays `fan`. `FanAnimator` writes the zooming/zoomed card to `store.inspectedCardId`, which drives the caption's Close button. Esc, Close, or a click outside the card returns it to the hand. Previous/next while inspecting runs the return and the next zoom side by side.
 
-**Mobile stack mode**: On mobile, pack opening enters `stack` mode instead of `fan` — 5 cards pile with visible edges, swipeable up/down to cycle. The top card flies off and reappears at the bottom. The dock's previous/next swipe the stack, and its view switch (Stack / Single on mobile — no Carousel, its slots overlap in portrait) leaves stack for single mode. On mobile the Tune drawer is a bottom sheet with only Look and Motion; "Your screen" and the Advanced pages are desktop-only (`v-if="!store.isMobile"`).
+**Mobile stack mode**: On mobile, pack opening enters `stack` mode instead of `fan` — 5 cards pile with visible edges, swipeable up/down to cycle. The top card flies off and reappears at the bottom. The dock's previous/next swipe the stack, and its view switch (Stack / Single / Carousel on mobile) leaves stack for single mode or the carousel. On mobile the Tune drawer is a bottom sheet with Look, Motion and the About link; "Your screen" and the Advanced pages are desktop-only (`v-if="!store.isMobile"`).
 
-### Hero carousel
+### Carousel
 
-The carousel view is a hero showcase — a cover-flow layout with 5 visible cards from curated `HERO_SHOWCASE` entries spanning multiple sets. The center card is full-size and face-on, side cards are progressively smaller, Y-rotated, and Z-recessed. All hero cards are built once (not rebuilt on each advance); `updateCarouselTargets()` updates lerp targets and the animation loop smoothly slides cards to new positions. Auto-rotates every 5.5s unless `store.isCarouselPaused` (Space, or "Pause rotation" in the caption); previous/next rotate manually and reset the timer. Any user interaction (set change, card select) exits carousel via `stopHeroShowcase()`. Note: nothing sets `isHeroShowcaseActive` on startup today — desktop starts in fan and the carousel is reached from the dock's view switch.
+The carousel view is a cover-flow ring of up to nine cards from the **selected set**. `store.carouselHeroCatalog` is a computed built by `buildHeroCatalog(setId, catalog)` in `src/data/heroShowcase.ts`: the curated `HERO_SHOWCASE` picks for that set first, then the set's showiest foils (ranked by holo type, highest card numbers first). It needs no loading of its own, follows set switches, and resets `carouselIndex`. Entries use compound ids (`setId:cardId`).
+
+The center card is full-size and face-on; side cards are smaller, Y-rotated and Z-recessed (`computeCarouselSlot`; the ring is at least 1.4 card widths wide so it also works in portrait). All cards are built once; `updateCarouselTargets()` updates lerp targets and the animation loop slides cards to new positions. It auto-rotates every 5.5s unless `store.isCarouselPaused` (Space, or "Pause rotation" in the caption); previous/next rotate manually and reset the timer. Clicking a card opens it in single view. Desktop comes back in the carousel if it was left there. `isHeroShowcaseActive` / `stopHeroShowcase()` remain from the old startup showcase; nothing sets the flag, and `stopHeroShowcase()` just leaves the carousel view.
 
 ### Toolbar, dock and caption
 
@@ -172,10 +174,11 @@ Everything anchored to the bottom edge lives in `App.vue`'s `.bottom-stack` (a f
 
 - **`CardCaption.vue`** — names the card in front plus the one action of the current view: Play/Stop slideshow and float toggle (single), Close (inspecting a fan card), Pause/Resume rotation (carousel). On wide screens it is fixed beside the card in single/inspect.
 - **`InstructionsModal.vue`** — the head-tracking / motion prompt card.
-- **`CardDock.vue`** — the same controls in every view: previous card, view switch (Fan / Single / Carousel; Stack / Single on mobile), search across all sets (loads every set catalog on first focus), share, next card. Choosing the active Fan/Stack again deals a new hand.
+- **`CardDock.vue`** — the same controls in every view: previous card, view switch (Fan / Single / Carousel; Stack replaces Fan on mobile), search across all sets (loads every set catalog on first focus), share, next card. Choosing the active Fan/Stack again deals a new hand.
 
 **Tune drawer** (`TuneDrawer.vue`) is the only settings surface. `store.tunePage` (`null` = closed, `'main'`, or an Advanced page) drives it:
 
+- **About page** (`about`, linked from the bottom of the main page, also on mobile): what Pokebox is, privacy (video stays on the device; the load-timing line only shows when `VITE_OTEL_COLLECTOR_URL` is set), credits. Keep it true when tracking, storage or telemetry change.
 - **Main page:** Look (holo intensity, box depth, card float, wireframe box = `renderMode: 'xray'`), Head tracking / Motion (status, Turn on/off, movement scale), Your screen (preset picker that writes `screenWidthCm`/`screenHeightCm`, cm sliders only for "Custom size", viewing distance), Advanced links, Reset to defaults.
 - **Advanced pages:** `position` (scene mode, card transform, lighting — defined as slider arrays in `TuneDrawer.vue`), `foil` (`ShaderControlsPanel.vue`: per-foil slider sections, a foil picker that follows the card in front, Copy settings, Reset this foil), `graphics` (`GraphicsPanel.vue`), `tracking` (smoothing, webcam offsets; `store.isPanelOpen` is true only here, which shows `VideoFeed` and `TrackingData`).
 - Every slider is a `tune/TuneSlider.vue` (label tied to the input). The shared `.tune-*` styles live unscoped in `TuneDrawer.vue`, nested under `.tune-drawer`.
@@ -221,7 +224,7 @@ The app is containerized with Docker (`Dockerfile` + `docker-compose.yml`):
 - The OpenTelemetry SDK (`src/telemetrySdk.ts`) is its own chunk, imported by `src/telemetry.ts` only when `VITE_OTEL_COLLECTOR_URL` is set; `tracer` works before it arrives (spans are no-ops until the provider registers)
 - Mobile detection (`store.isMobile`) is evaluated once in the Pinia store; on mobile, `cardDisplayMode` defaults to `'single'` and the dock's view switch offers Stack / Single
 - Card display modes: `single` (one card), `fan` (7-card hand), `stack` (5-card swipeable pile for mobile), `carousel` (cover-flow hero showcase across multiple sets)
-- Hero carousel uses compound IDs (`setId:cardId`) and `loadHeroCatalog()` to resolve cards across different sets; compound-keyed textures are protected from `clearCache()` on set switch
+- Carousel cards use compound IDs (`setId:cardId`) for their meshes and textures; `clearCache()` drops them with everything else on a set switch
 
 ## Testing
 

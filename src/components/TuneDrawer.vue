@@ -36,7 +36,15 @@ const SUB_PAGES: { id: Exclude<TunePage, 'main'>; title: string; note: string }[
     note: 'Shows the camera preview while this page is open',
   },
 ]
-const subPage = computed(() => SUB_PAGES.find((p) => p.id === store.tunePage))
+const ABOUT_PAGE = {
+  id: 'about',
+  title: 'About Pokebox',
+  note: 'What it is, who made it and what it does with your data',
+} as const
+const subPage = computed(() => [...SUB_PAGES, ABOUT_PAGE].find((p) => p.id === store.tunePage))
+
+/** Load timings are only sent anywhere when the build has a collector configured. */
+const sendsTimings = !!import.meta.env.VITE_OTEL_COLLECTOR_URL
 
 // --- Head tracking / motion ---
 const trackingLabel = computed(() => {
@@ -285,6 +293,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
         </template>
 
         <button class="tune-btn" @click="reset">Reset to defaults</button>
+
+        <button class="tune-nav" @click="store.tunePage = 'about'">
+          <span>About, credits and privacy</span>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" stroke-width="2">
+            <path d="m9 6 6 6-6 6" />
+          </svg>
+        </button>
       </template>
 
       <!-- Advanced sub-page -->
@@ -341,6 +356,48 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
               :max="s.max"
               :step="s.step"
             />
+          </section>
+        </template>
+
+        <template v-else-if="subPage.id === 'about'">
+          <section class="tune-section tune-prose">
+            <p>
+              Pokebox turns your screen into a window onto a box of holographic Pokémon cards. The
+              view follows your mouse, the tilt of your phone, or your head once you turn the camera
+              on.
+            </p>
+          </section>
+          <section class="tune-section tune-prose">
+            <h3>Privacy</h3>
+            <p>
+              Head tracking runs in your browser. The video stays on this device and nothing is
+              recorded.
+            </p>
+            <p>Turning the camera on downloads the face detector from the jsDelivr CDN.</p>
+            <p>Your settings and the last card you looked at are saved in this browser only.</p>
+            <p v-if="sendsTimings">
+              This site measures how long the page and the card images take to load and sends those
+              timings to its own server. They contain no video and no head position.
+            </p>
+          </section>
+          <section class="tune-section tune-prose">
+            <h3>Credits</h3>
+            <p>
+              Made by Sergej Lopatkin. The
+              <a href="https://github.com/selop/pokebox" target="_blank" rel="noopener"
+                >source code</a
+              >
+              is on GitHub under the MIT licence.
+            </p>
+            <p>
+              Card data and images come from
+              <a href="https://malie.io/" target="_blank" rel="noopener">malie.io</a>. Head tracking
+              uses MediaPipe, the 3D scene uses Three.js.
+            </p>
+            <p>
+              Pokebox is an independent fan project. Pokémon and all related trademarks belong to
+              The Pokémon Company and Nintendo.
+            </p>
           </section>
         </template>
 
@@ -498,6 +555,24 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
 
   .tune-section--tight {
     gap: 6px;
+  }
+
+  .tune-prose p {
+    margin: 0;
+    line-height: 1.5;
+  }
+
+  a {
+    color: #3ddbc0;
+  }
+
+  a:hover {
+    color: #8cebd9;
+  }
+
+  a:focus-visible {
+    outline: 2px solid #3ddbc0;
+    outline-offset: 2px;
   }
 
   .tune-slider {

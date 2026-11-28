@@ -6,7 +6,6 @@ import CardDock from '@/components/CardDock.vue'
 import CardCaption from '@/components/CardCaption.vue'
 import * as catalog from '@/data/cardCatalog'
 import type { CardCatalogEntry } from '@/types'
-import type { HeroCardEntry } from '@/data/heroShowcase'
 
 function entry(id: string, name: string): CardCatalogEntry {
   return {
@@ -136,12 +135,10 @@ describe('CardCaption', () => {
   })
 
   it('names the centre carousel card and shares it, not the last single card', () => {
-    const hero: HeroCardEntry = {
-      ...entry('sv8-5_en:161', 'Umbreon ex'),
-      setId: 'sv8-5_en',
-      originalCardId: '161',
-    }
-    store.carouselHeroCatalog = [hero]
+    // The carousel follows the selected set; 161 is a curated pick for this one
+    catalog.CARD_CATALOG.value = [entry('001', 'Exeggcute'), entry('161', 'Umbreon ex')]
+    store.currentSetId = 'sv8-5_en'
+    store.currentCardId = '001'
     store.cardDisplayMode = 'carousel'
     const wrapper = mount(CardCaption)
     expect(wrapper.find('h1').text()).toBe('Umbreon ex')

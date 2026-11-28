@@ -170,7 +170,7 @@ function onClose() {
             </p>
             <p v-else>
               Move your mouse to look around. Turn on your webcam and the view follows your head,
-              like looking through a window.
+              like looking through a window. Video stays on this device.
             </p>
           </template>
         </div>

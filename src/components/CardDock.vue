@@ -10,20 +10,12 @@ import type { CardDisplayMode } from '@/types'
 const store = useAppStore()
 
 // --- View switch ---
-// Phones get the swipeable stack where desktop gets the fan.
-// shortcut: no Carousel on phones, its slots overlap in portrait; add it once the layout handles narrow screens.
-const views = computed<{ value: CardDisplayMode; label: string }[]>(() =>
-  store.isMobile
-    ? [
-        { value: 'stack', label: 'Stack' },
-        { value: 'single', label: 'Single' },
-      ]
-    : [
-        { value: 'fan', label: 'Fan' },
-        { value: 'single', label: 'Single' },
-        { value: 'carousel', label: 'Carousel' },
-      ],
-)
+// Phones get the swipeable stack where desktop gets the fan
+const views = computed<{ value: CardDisplayMode; label: string }[]>(() => [
+  store.isMobile ? { value: 'stack', label: 'Stack' } : { value: 'fan', label: 'Fan' },
+  { value: 'single', label: 'Single' },
+  { value: 'carousel', label: 'Carousel' },
+])
 
 function setView(mode: CardDisplayMode) {
   if (mode === store.cardDisplayMode) {

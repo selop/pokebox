@@ -1,4 +1,4 @@
-import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import type {
   AppConfig,
@@ -24,7 +24,7 @@ import { CARD_DEFAULTS, DEFAULT_CARD, DEFAULT_CONFIG, STARTUP_CARD_ID } from '@/
 import { CARD_CATALOG, loadSetCatalog, SET_REGISTRY } from '@/data/cardCatalog'
 import { mulberry32 } from '@/three/utils'
 import { prefersReducedMotion } from '@/utils/reducedMotion'
-import type { HeroCardEntry } from '@/data/heroShowcase'
+import { buildHeroCatalog } from '@/data/heroShowcase'
 
 /** Read URL search params to override initial set/card selection. */
 function readUrlParams() {
@@ -77,7 +77,6 @@ export const useAppStore = defineStore('app', () => {
   const inspectedCardId = ref<string | null>(null)
 
   // --- Carousel state ---
-  const carouselHeroCatalog = shallowRef<HeroCardEntry[]>([])
   const carouselIndex = ref(0)
   /** Auto-rotation waits for the visitor when the system asks for reduced motion. */
   const isCarouselPaused = ref(prefersReducedMotion.value)
@@ -94,6 +93,12 @@ export const useAppStore = defineStore('app', () => {
   // --- Set state ---
   const currentSetId = ref(urlParams.setId ?? SET_REGISTRY[0]!.id)
   const setLoading = ref(false)
+
+  /** The carousel follows the selected set: its showiest cards, rebuilt when the set changes. */
+  const carouselHeroCatalog = computed(() =>
+    buildHeroCatalog(currentSetId.value, CARD_CATALOG.value),
+  )
+  watch(carouselHeroCatalog, () => (carouselIndex.value = 0))
 
   // --- Input mode ---
   const inputMode = ref<InputMode>('pointer')
@@ -487,9 +492,13 @@ export const useAppStore = defineStore('app', () => {
     if (typeof saved.isIdleFloatActive === 'boolean') {
       isIdleFloatActive.value = saved.isIdleFloatActive
     }
-    // Mobile always starts in single/stack; carousel needs its own setup, so
-    // only the two plain desktop views are brought back
-    if (!isMobile && (saved.cardDisplayMode === 'fan' || saved.cardDisplayMode === 'single')) {
+    // Mobile always starts in single; desktop comes back in the view it was left in
+    if (
+      !isMobile &&
+      (saved.cardDisplayMode === 'fan' ||
+        saved.cardDisplayMode === 'single' ||
+        saved.cardDisplayMode === 'carousel')
+    ) {
       cardDisplayMode.value = saved.cardDisplayMode
     }
     // A shared link (?set=…&card=…) wins over the saved position

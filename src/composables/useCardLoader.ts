@@ -49,9 +49,8 @@ export function useCardLoader(renderer: WebGLRenderer) {
 
   function clearCache(): void {
     generation++
+    // Carousel entries (setId:cardId) go too: the carousel shows the current set only
     for (const [key, textures] of loaded.entries()) {
-      // Protect compound-keyed hero entries (setId:cardId) from cache clear
-      if (key.includes(':')) continue
       textures.card.dispose()
       textures.mask?.dispose()
       textures.foil?.dispose()

@@ -374,7 +374,7 @@ export interface DerivedDimensions {
 }
 
 /** Pages of the Tune drawer: the main page and the Advanced sub-pages. */
-export type TunePage = 'main' | 'position' | 'foil' | 'graphics' | 'tracking'
+export type TunePage = 'main' | 'position' | 'foil' | 'graphics' | 'tracking' | 'about'
 
 export interface SetDefinition {
   id: string
