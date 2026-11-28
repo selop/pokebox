@@ -185,6 +185,13 @@ Previous/next go through `store.stepCard(dir)`, and Close through `store.closeIn
 
 **Keys** (`useThreeScene.onKeydown`, ignored while typing in an input): ←/→ or B/N previous/next card, Enter inspects the highlighted fan card, Esc closes it, Space toggles the slideshow (single) or the carousel rotation, `/` focuses search (`CardDock`), M merges layers (single). The eye moves with A/D, W/S and Q/E (depth), P toggles the perf overlay (`useKeyboardControls`).
 
+### Accessibility conventions
+
+- Interface text is Inter at 13–14px (16px for mobile inputs); controls are at least 44px tall with a visible `:focus-visible` outline; every slider is a `TuneSlider` so it has a label.
+- Toggles are labelled with what they will do ("Dim lights" / "Brighten lights", "Play slideshow" / "Stop slideshow").
+- **Reduced motion:** `utils/reducedMotion.ts` exposes a live `prefersReducedMotion` ref. With it on, pointer parallax travels 40% as far, the idle float and the carousel's front-card float stop, and the carousel starts paused. `app.css` cuts CSS transitions and animations globally, so the pack-opening shake and flash finish at once (the pack state machine runs on timers, not animation events).
+- Overlays take Esc in order: pack modal and Tune drawer first (capture phase), then an inspected fan card, then the prompt card.
+
 ### State-driven rebuilds
 
 The scene watches store properties and rebuilds accordingly:

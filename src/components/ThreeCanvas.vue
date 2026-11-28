@@ -15,5 +15,10 @@ defineExpose({ gyroscope })
 </script>
 
 <template>
-  <div id="canvas-container" ref="canvasContainer"></div>
+  <div
+    id="canvas-container"
+    ref="canvasContainer"
+    role="img"
+    aria-label="A 3D box holding holographic Pokémon cards. Use the controls below to browse them."
+  ></div>
 </template>

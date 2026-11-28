@@ -47,6 +47,7 @@ import { usePointerParallax } from './usePointerParallax'
 import { useSwipeGesture } from './useSwipeGesture'
 import { useGyroscope } from './useGyroscope'
 import { perfTracker } from '@/utils/perfTracker'
+import { prefersReducedMotion } from '@/utils/reducedMotion'
 
 export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   const store = useAppStore()
@@ -588,7 +589,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
         }
       }
       // Float animation on the front (prime spot) card
-      if (frontMesh) {
+      if (frontMesh && !prefersReducedMotion.value) {
         const dims = store.dimensions
         const amp = dims.screenH * 0.001
         frontMesh.rotation.y += Math.sin(time * 0.7) * 0.025
@@ -646,10 +647,14 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       }
     }
 
+    // The idle float is decoration, so it yields to the "reduce motion" setting
+    const idleFloat =
+      store.cardDisplayMode === 'single' && store.isIdleFloatActive && !prefersReducedMotion.value
+
     // Idle float rotation — applied before shader uniforms so the holo effect
     // sees the card's actual tilted orientation (position offsets applied later,
     // after merge animator which does absolute position.set())
-    if (store.cardDisplayMode === 'single' && store.isIdleFloatActive) {
+    if (idleFloat) {
       for (const mesh of meshes) {
         mesh.rotation.y += Math.sin(time * 0.7) * 0.14
         mesh.rotation.x += Math.sin(time * 0.9 + 0.5) * 0.025
@@ -674,7 +679,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     mergeAnimator.tick(meshes)
 
     // Idle float position offsets — applied after merge animator (which does absolute position.set())
-    if (store.cardDisplayMode === 'single' && store.isIdleFloatActive) {
+    if (idleFloat) {
       const dims = store.dimensions
       const amp = dims.screenH * 0.012
       for (const mesh of meshes) {

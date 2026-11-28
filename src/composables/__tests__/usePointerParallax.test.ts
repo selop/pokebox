@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest'
 import { setActivePinia, createPinia } from 'pinia'
 import { useAppStore } from '@/stores/app'
 import { usePointerParallax } from '@/composables/usePointerParallax'
+import { prefersReducedMotion } from '@/utils/reducedMotion'
 
 function pointer(type: string, init: { x: number; y: number; id?: number; pointerType: string }) {
   const e = new MouseEvent(type, { clientX: init.x, clientY: init.y, bubbles: true })
@@ -31,6 +32,14 @@ describe('usePointerParallax', () => {
   afterEach(() => {
     parallax.detach()
     canvas.remove()
+    prefersReducedMotion.value = false
+  })
+
+  it('travels less far when the system asks for reduced motion', () => {
+    prefersReducedMotion.value = true
+    window.dispatchEvent(pointer('pointermove', { x: 1000, y: 0, pointerType: 'mouse' }))
+    expect(store.targetEye.x).toBeCloseTo(store.dimensions.screenW * 0.2)
+    expect(store.targetEye.y).toBeCloseTo(store.dimensions.screenH * 0.2)
   })
 
   it('moves the eye with the mouse across the window', () => {

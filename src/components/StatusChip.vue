@@ -87,7 +87,15 @@ function onClick() {
 }
 
 button.status-chip {
+  position: relative;
   cursor: pointer;
+}
+
+/* The chip is 32px tall; this stretches what can be tapped to 44px */
+button.status-chip::after {
+  content: '';
+  position: absolute;
+  inset: -6px 0;
 }
 
 button.status-chip:hover {

@@ -397,7 +397,7 @@ button:focus-visible {
 }
 
 .view-btn {
-  height: 40px;
+  height: 44px;
   padding: 0 16px;
   border: 0;
   border-radius: 8px;
@@ -472,7 +472,7 @@ button:focus-visible {
 
 .results-count {
   margin: 6px 10px;
-  font-size: 12px;
+  font-size: 13px;
   color: #b8b2a7;
 }
 
@@ -516,7 +516,7 @@ button:focus-visible {
 }
 
 .result-set {
-  font-size: 12px;
+  font-size: 13px;
   color: #b8b2a7;
 }
 

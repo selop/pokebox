@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted } from 'vue'
+import { nextTick, ref, onMounted, onUnmounted, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { SET_REGISTRY } from '@/data/cardCatalog'
 import mewPack from '@/assets/MEW-booster-pack.webp'
@@ -39,6 +39,17 @@ function onKeydown(e: KeyboardEvent) {
 // Capture phase, so this runs ahead of the other window-level key handlers
 onMounted(() => window.addEventListener('keydown', onKeydown, true))
 onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
+
+// Move keyboard focus into the dialog when it opens
+const backdropRef = ref<HTMLElement | null>(null)
+watch(
+  () => store.showBoosterModal,
+  async (open) => {
+    if (!open) return
+    await nextTick()
+    backdropRef.value?.focus()
+  },
+)
 
 function close() {
   // Block closing during animation
@@ -94,19 +105,34 @@ async function selectSet(setId: string, event: MouseEvent) {
 
 <template>
   <Transition name="booster-modal">
-    <div v-if="store.showBoosterModal" class="booster-backdrop" @click.self="close">
+    <div
+      v-if="store.showBoosterModal"
+      ref="backdropRef"
+      class="booster-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Choose a set"
+      tabindex="-1"
+      @click.self="close"
+    >
       <button
         v-if="packPhase === 'idle'"
         class="close-btn"
-        @click="close"
         aria-label="Close"
+        @click="close"
       >
-        &times;
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
       </button>
 
       <!-- Loading spinner for slow-network case -->
-      <div v-if="store.packOpeningPhase === 'waiting-load'" class="loading-spinner">
-        Loading cards...
+      <div
+        v-if="store.packOpeningPhase === 'waiting-load'"
+        class="loading-spinner"
+        role="status"
+      >
+        Loading cards…
       </div>
 
       <div class="booster-grid">
@@ -123,17 +149,19 @@ async function selectSet(setId: string, event: MouseEvent) {
             'pack-hidden': packPhase !== 'idle' && set.id !== animatingPackId,
           }"
           :disabled="packPhase !== 'idle'"
+          :aria-pressed="set.id === store.currentSetId"
           @click="selectSet(set.id, $event)"
         >
           <img
             v-if="packImages[set.id]"
             :src="packImages[set.id]"
-            :alt="set.label"
+            alt=""
             class="pack-image"
           />
-          <span v-if="set.id === store.currentSetId && packPhase === 'idle'" class="pack-badge"
-            >Selected</span
-          >
+          <span v-if="packPhase === 'idle'" class="pack-name">{{ set.label }}</span>
+          <span v-if="set.id === store.currentSetId && packPhase === 'idle'" class="pack-badge">
+            Showing now
+          </span>
         </button>
       </div>
 
@@ -150,6 +178,7 @@ async function selectSet(setId: string, event: MouseEvent) {
   z-index: 150;
   background: rgba(0, 0, 0, 0.85);
   backdrop-filter: blur(12px);
+  outline: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -157,29 +186,37 @@ async function selectSet(setId: string, event: MouseEvent) {
 
 .close-btn {
   position: fixed;
-  top: 20px;
-  right: 20px;
+  top: 16px;
+  right: 16px;
   z-index: 151;
-  background: transparent;
-  border: none;
-  color: rgba(255, 255, 255, 0.5);
-  font-size: 2.4rem;
-  line-height: 1;
-  cursor: pointer;
-  padding: 0;
-  width: 40px;
-  height: 40px;
   display: flex;
   align-items: center;
   justify-content: center;
-  transition:
-    color 0.2s,
-    transform 0.2s;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 10px;
+  background: #1c1a18;
+  border: 1px solid #3a362f;
+  color: #f3efe8;
+  cursor: pointer;
+}
+
+.close-btn svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.close-btn:focus-visible,
+.booster-pack:focus-visible {
+  outline: 2px solid #3ddbc0;
+  outline-offset: 4px;
 }
 
 .close-btn:hover {
-  color: #fff;
-  transform: scale(1.15);
+  border-color: #5a544a;
 }
 
 .booster-grid {
@@ -235,13 +272,22 @@ async function selectSet(setId: string, event: MouseEvent) {
   cursor: not-allowed;
 }
 
-.pack-badge {
-  font-family: 'Space Mono', monospace;
-  font-size: 1.5rem;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: hsl(47, 100%, 78%);
+.pack-name {
   margin-top: 10px;
+  font:
+    600 15px Inter,
+    system-ui,
+    sans-serif;
+  color: #f3efe8;
+}
+
+.pack-badge {
+  margin-top: 2px;
+  font:
+    500 13px Inter,
+    system-ui,
+    sans-serif;
+  color: #3ddbc0;
 }
 
 /* ── Pack opening animation phases ── */
@@ -356,10 +402,11 @@ async function selectSet(setId: string, event: MouseEvent) {
   left: 50%;
   transform: translateX(-50%);
   z-index: 160;
-  font-family: 'Space Mono', monospace;
-  font-size: 1rem;
-  color: hsl(47, 100%, 78%);
-  letter-spacing: 0.1em;
+  font:
+    500 14px Inter,
+    system-ui,
+    sans-serif;
+  color: #f3efe8;
   animation: pulse-text 1s ease-in-out infinite;
 }
 
@@ -409,9 +456,10 @@ async function selectSet(setId: string, event: MouseEvent) {
     width: calc(33.33% - 8px);
   }
 
-  .pack-badge {
-    font-size: 0.7rem;
-    margin-top: 4px;
+  .pack-name {
+    margin-top: 6px;
+    font-size: 13px;
+    text-align: center;
   }
 }
 </style>

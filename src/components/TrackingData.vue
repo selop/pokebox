@@ -25,35 +25,35 @@ const store = useAppStore()
 <style scoped>
 .tracking-data {
   position: fixed;
-  bottom: 20px;
-  left: 20px;
+  top: 208px;
+  left: 16px;
   z-index: 50;
-  background: rgba(0, 0, 0, 0.7);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(10px);
-  border-radius: 12px;
-  padding: 16px 20px;
-  font-size: 0.7rem;
+  width: 160px;
+  box-sizing: border-box;
+  background: rgba(28, 26, 24, 0.9);
+  border: 1px solid #3a362f;
+  border-radius: 10px;
+  padding: 12px 14px;
+  font-size: 13px;
 }
 
 .tracking-data h3 {
-  font-size: 0.6rem;
-  text-transform: uppercase;
-  letter-spacing: 0.15em;
-  color: #00f5d4;
-  margin-bottom: 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #b8b2a7;
+  margin-bottom: 8px;
 }
 
 .data-row {
   display: flex;
   justify-content: space-between;
   gap: 20px;
-  margin-bottom: 6px;
-  color: #888;
+  margin-bottom: 4px;
+  color: #b8b2a7;
 }
 
 .data-value {
-  color: #fff;
+  color: #f3efe8;
   font-variant-numeric: tabular-nums;
 }
 

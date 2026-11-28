@@ -5,17 +5,24 @@ const store = useAppStore()
 </script>
 
 <template>
-  <TransitionGroup name="toast-slide" tag="div" class="toast-stack">
-    <div v-for="toast in store.toasts" :key="toast.id" class="toast-item" @click="store.removeToast(toast.id)">
+  <TransitionGroup name="toast-slide" tag="div" class="toast-stack" role="status">
+    <button
+      v-for="toast in store.toasts"
+      :key="toast.id"
+      class="toast-item"
+      title="Dismiss"
+      @click="store.removeToast(toast.id)"
+    >
       {{ toast.message }}
-    </div>
+    </button>
   </TransitionGroup>
 </template>
 
 <style scoped>
 .toast-stack {
   position: fixed;
-  bottom: 72px;
+  /* Above the dock and its hint line */
+  bottom: 130px;
   left: 50%;
   transform: translateX(-50%);
   z-index: 200;
@@ -27,22 +34,27 @@ const store = useAppStore()
 }
 
 .toast-item {
-  background: rgba(12, 0, 4, 0.85);
-  border: 1px solid #f72585;
-  backdrop-filter: blur(12px);
-  border-radius: 8px;
-  padding: 8px 18px;
-  font-family: 'Space Mono', monospace;
-  font-size: 0.62rem;
-  color: #f7a8c4;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: #3a1d17;
+  border: 1px solid #a3513f;
+  color: #ffb3a1;
+  font:
+    500 14px Inter,
+    system-ui,
+    sans-serif;
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
   max-width: 90vw;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.toast-item:focus-visible {
+  outline: 2px solid #3ddbc0;
+  outline-offset: 2px;
 }
 
 .toast-slide-enter-active,

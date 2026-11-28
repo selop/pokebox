@@ -1,10 +1,14 @@
 import { useAppStore } from '@/stores/app'
+import { prefersReducedMotion } from '@/utils/reducedMotion'
 
 /**
  * Share of the screen size the eye may travel from centre in each direction.
  * Matches the gyroscope's full deflection so every input feels the same.
  */
 const RANGE = 0.5
+
+/** With "reduce motion" on, the view still answers the pointer, but gently. */
+const REDUCED_MOTION_SCALE = 0.4
 
 /** Touch drag distance, as a share of the canvas width, for full deflection. */
 const DRAG_FULL_DEFLECTION = 0.5
@@ -36,8 +40,9 @@ export function usePointerParallax() {
 
   function apply() {
     const dims = store.dimensions
-    store.targetEye.x = nx * dims.screenW * RANGE
-    store.targetEye.y = ny * dims.screenH * RANGE
+    const range = prefersReducedMotion.value ? RANGE * REDUCED_MOTION_SCALE : RANGE
+    store.targetEye.x = nx * dims.screenW * range
+    store.targetEye.y = ny * dims.screenH * range
   }
 
   function recenter() {

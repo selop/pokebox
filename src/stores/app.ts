@@ -23,6 +23,7 @@ import {
 import { CARD_DEFAULTS, DEFAULT_CARD, DEFAULT_CONFIG, STARTUP_CARD_ID } from '@/data/defaults'
 import { CARD_CATALOG, loadSetCatalog, SET_REGISTRY } from '@/data/cardCatalog'
 import { mulberry32 } from '@/three/utils'
+import { prefersReducedMotion } from '@/utils/reducedMotion'
 import type { HeroCardEntry } from '@/data/heroShowcase'
 
 /** Read URL search params to override initial set/card selection. */
@@ -78,7 +79,8 @@ export const useAppStore = defineStore('app', () => {
   // --- Carousel state ---
   const carouselHeroCatalog = shallowRef<HeroCardEntry[]>([])
   const carouselIndex = ref(0)
-  const isCarouselPaused = ref(false)
+  /** Auto-rotation waits for the visitor when the system asks for reduced motion. */
+  const isCarouselPaused = ref(prefersReducedMotion.value)
 
   /** All hero card IDs — used as displayCardIds so cards are built once, not rebuilt on each advance. */
   const carouselAllIds = computed(() => carouselHeroCatalog.value.map((e) => e.id))
