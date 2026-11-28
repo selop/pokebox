@@ -28,7 +28,7 @@ import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { useAppStore } from '@/stores/app'
-import { buildBoxShell } from '@/three/buildBox'
+import { buildBoxShell, loadInteriorTextures, type InteriorTextures } from '@/three/buildBox'
 import { populateFurniture } from '@/three/buildFurniture'
 import { CARD_ASPECT, buildActivationMaterial } from '@/three/buildCard'
 import { mulberry32 } from '@/three/utils'
@@ -78,6 +78,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   let cardAngle = 0
   let cardLoader: ReturnType<typeof useCardLoader> | null = null
   let wallTexture: Texture | null = null
+  let interiorTextures: InteriorTextures | null = null
   const mouseTilt = useMouseTilt()
   const gyroscope = useGyroscope()
   const pointerParallax = usePointerParallax()
@@ -324,6 +325,12 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     // Load card-back texture
     cardLoader.loadCardBackTexture()
 
+    // Load the scanned wood, linen and felt that line the box
+    loadInteriorTextures().then((textures) => {
+      interiorTextures = textures
+      rebuildScene()
+    })
+
     // Load wall texture for box interior
     const textureLoader = new TextureLoader()
     textureLoader.setCrossOrigin('anonymous')
@@ -405,7 +412,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     const renderMode = store.renderMode
 
     // Build box shell
-    buildBoxShell(scene, dims, renderMode, wallTexture, store.config.lights)
+    buildBoxShell(scene, dims, renderMode, wallTexture, store.config.lights, interiorTextures)
 
     // Furniture mode
     if (store.sceneMode === 'furniture') {

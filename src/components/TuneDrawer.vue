@@ -401,7 +401,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown, true))
             <p>
               Card data and images come from
               <a href="https://malie.io/" target="_blank" rel="noopener">malie.io</a>. Head tracking
-              uses MediaPipe, the 3D scene uses Three.js.
+              uses MediaPipe, the 3D scene uses Three.js. The wood, linen and felt lining the box
+              are scans from
+              <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven</a>.
             </p>
             <p>
               Pokebox is an independent fan project. Pokémon and all related trademarks belong to

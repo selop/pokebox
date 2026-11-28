@@ -157,7 +157,13 @@ The config/displayCardIds watchers in `useThreeScene` skip rebuilds during `css-
 
 ### Box interior
 
-In solid render mode `buildBoxShell` (`src/three/buildBox.ts`) paints each surface its own calm colour (`INTERIOR`: light back wall, blue side walls, pale ceiling, green floor with a lighter mat inset from the walls). The wall pattern texture is only a faint print over the back wall (`INTERIOR.patternOpacity`), not a map on every surface. Colours go through `paint()`, which skips the sRGB conversion: the scene outputs linear values unconverted and the pattern texture is untagged, so paint must pass through the same way to look like its hex value. The light rig is aimed at the cards and back wall, so side walls, floor and ceiling carry part of their colour as emissive glow (`GLOW`); `scene.userData.glowMaterials` lists them so "Dim lights" fades the glow with the lamps in `useThreeScene.animate`. X-ray mode is unchanged.
+In solid render mode `buildBoxShell` (`src/three/buildBox.ts`) builds a display case from photographed materials: oak veneer on the side walls, floor and ceiling, linen on the back wall, and a felt mat on the floor, inset from the walls. The set's pattern texture is only a faint print over the linen (`INTERIOR.patternOpacity`).
+
+- **Scans** live in `public/img/box/` (`wood`, `linen`, `felt`, each with a `-normal` map; Poly Haven, CC0, about 330 KB together) and are loaded once by `loadInteriorTextures()`. `SCANS[...].tileCm` says how many centimetres of the real surface one repeat shows, and `lining()` tiles each surface from its size, so materials keep their scale when the box changes shape. A scan that fails to load leaves its surface plainly painted.
+- **Tints** (`INTERIOR`): the fabrics are stored in neutral grey, so the back wall and mat take any colour from their tint; the wood tint is white (natural).
+- **Colour space:** tints go through `paint()`, which skips the sRGB conversion. The scene outputs linear values unconverted and the textures are untagged, so paint must pass through the same way to look like its hex value.
+- **Glow:** the light rig is aimed at the cards and back wall, so side walls, floor and ceiling carry part of their own colour as emissive (`GLOW`, using the scan as `emissiveMap`). `scene.userData.glowMaterials` lists them so "Dim lights" fades the glow with the lamps in `useThreeScene.animate`.
+- X-ray mode is unchanged.
 
 ### Slideshow and highlights
 

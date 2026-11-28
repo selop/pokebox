@@ -13,8 +13,10 @@ import {
   MeshStandardMaterial,
   PlaneGeometry,
   PointLight,
+  RepeatWrapping,
   Scene,
   SpotLight,
+  TextureLoader,
   Vector2,
   Vector3,
 } from 'three'
@@ -33,17 +35,60 @@ import type { DerivedDimensions, LightConfig, RenderMode } from '@/types'
 const paint = (hex: number) => new Color().setHex(hex, LinearSRGBColorSpace)
 
 /**
- * Solid-mode interior. Each surface has its own calm colour so the box reads
- * as a room and the cards stand out; the wall pattern is only a faint print on
- * the back wall.
+ * Photographed materials for the lining (Poly Haven scans, CC0): an oak-veneer
+ * box with a linen back wall and a felt mat. The fabrics are stored in neutral
+ * grey so a tint gives them any colour. `tileCm` is how much of the real
+ * surface one repeat shows (scene units are centimetres).
+ */
+const SCANS = {
+  wood: { file: 'wood', tileCm: 60 },
+  linen: { file: 'linen', tileCm: 27 },
+  felt: { file: 'felt', tileCm: 28 },
+}
+
+type Scan = { map: Texture; normalMap: Texture | null; tileCm: number }
+export type InteriorTextures = Record<keyof typeof SCANS, Scan | null>
+
+/** Load the lining scans. One that fails to load comes back null and its surface falls back to plain paint. */
+export async function loadInteriorTextures(): Promise<InteriorTextures> {
+  const loader = new TextureLoader()
+  const load = (url: string) => loader.loadAsync(url).catch(() => null)
+  const entries = await Promise.all(
+    Object.entries(SCANS).map(async ([name, { file, tileCm }]) => {
+      const [map, normalMap] = await Promise.all([
+        load(`img/box/${file}.webp`),
+        load(`img/box/${file}-normal.webp`),
+      ])
+      return [name, map && { map, normalMap, tileCm }] as const
+    }),
+  )
+  return Object.fromEntries(entries) as InteriorTextures
+}
+
+/** Material maps for a surface of the given size, tiled at the scan's real scale. */
+function lining(scan: Scan | null | undefined, widthCm: number, heightCm: number) {
+  if (!scan) return {}
+  const fit = (texture: Texture) => {
+    const tiled = texture.clone()
+    tiled.wrapS = tiled.wrapT = RepeatWrapping
+    tiled.repeat.set(widthCm / scan.tileCm, heightCm / scan.tileCm)
+    tiled.needsUpdate = true
+    return tiled
+  }
+  const map = fit(scan.map)
+  // The glow uses the same map, so it lifts the material without washing out its grain
+  return { map, emissiveMap: map, ...(scan.normalMap ? { normalMap: fit(scan.normalMap) } : {}) }
+}
+
+/**
+ * Solid-mode interior: a wooden box with a fabric back wall, where the set's
+ * pattern is a faint print, and a felt mat on the floor. The colours are tints
+ * over the scans (and the plain colour of a surface whose scan didn't load).
  */
 const INTERIOR = {
-  back: paint(0xeaf3ff),
-  side: paint(0xb5d2f6),
-  ceiling: paint(0xf7faff),
-  floor: paint(0x6dbb82),
-  /** A lighter mat lying on the floor, inset from the walls. */
-  mat: paint(0xa5dfae),
+  wood: paint(0xffffff),
+  back: paint(0xf3f7ff),
+  mat: paint(0x8fd49c),
   /** How strongly the pattern prints on the back wall (0 = plain wall). */
   patternOpacity: 0.3,
 }
@@ -55,12 +100,16 @@ const INTERIOR = {
  */
 const GLOW = { side: 0.45, floor: 0.35, ceiling: 0.55 }
 
+/** Sealed veneer: a little sheen under the spotlight. */
+const WOOD_ROUGHNESS = 0.6
+
 export function buildBoxShell(
   scene: Scene,
   dims: DerivedDimensions,
   renderMode: RenderMode,
   wallTexture?: Texture | null,
   lights?: LightConfig,
+  scans?: InteriorTextures | null,
 ): void {
   const { screenW, screenH, boxD } = dims
   const hw = screenW / 2
@@ -234,6 +283,7 @@ export function buildBoxShell(
   const polyOffset = !isSolid
   const backWallMat = new MeshStandardMaterial({
     ...(wallTexture && !isSolid ? { map: wallTexture } : {}),
+    ...(isSolid ? lining(scans?.linen, screenW, screenH) : {}),
     color: isSolid ? INTERIOR.back : wallTexture ? 0xffffff : 0x112244,
     emissive: isSolid ? 0x334455 : 0x000000,
     emissiveIntensity: isSolid ? 0.3 : 0,
@@ -247,10 +297,11 @@ export function buildBoxShell(
 
   const sideWallMat = new MeshStandardMaterial({
     ...(wallTexture && !isSolid ? { map: wallTexture } : {}),
-    color: isSolid ? INTERIOR.side : wallTexture ? 0xffffff : 0x112244,
-    emissive: isSolid ? INTERIOR.side : 0x000000,
+    ...(isSolid ? lining(scans?.wood, boxD, screenH) : {}),
+    color: isSolid ? INTERIOR.wood : wallTexture ? 0xffffff : 0x112244,
+    emissive: isSolid ? INTERIOR.wood : 0x000000,
     emissiveIntensity: isSolid ? GLOW.side : 0,
-    roughness: 1,
+    roughness: isSolid ? WOOD_ROUGHNESS : 1,
     transparent: !isSolid,
     opacity: isSolid ? 1.0 : 0.06,
     polygonOffset: polyOffset,
@@ -260,10 +311,11 @@ export function buildBoxShell(
 
   const floorMat = new MeshStandardMaterial({
     ...(wallTexture && !isSolid ? { map: wallTexture } : {}),
-    color: isSolid ? INTERIOR.floor : wallTexture ? 0xffffff : 0x112244,
-    emissive: isSolid ? INTERIOR.floor : 0x000000,
+    ...(isSolid ? lining(scans?.wood, screenW, boxD) : {}),
+    color: isSolid ? INTERIOR.wood : wallTexture ? 0xffffff : 0x112244,
+    emissive: isSolid ? INTERIOR.wood : 0x000000,
     emissiveIntensity: isSolid ? GLOW.floor : 0,
-    roughness: isSolid ? 0.9 : 0.95,
+    roughness: isSolid ? WOOD_ROUGHNESS : 0.95,
     transparent: !isSolid,
     opacity: isSolid ? 1.0 : 0.15,
     polygonOffset: polyOffset,
@@ -273,8 +325,9 @@ export function buildBoxShell(
 
   const ceilingMat = new MeshStandardMaterial({
     ...(wallTexture && !isSolid ? { map: wallTexture } : {}),
-    color: isSolid ? INTERIOR.ceiling : wallTexture ? 0xffffff : 0x112244,
-    emissive: isSolid ? INTERIOR.ceiling : 0x000000,
+    ...(isSolid ? lining(scans?.wood, screenW, boxD) : {}),
+    color: isSolid ? INTERIOR.wood : wallTexture ? 0xffffff : 0x112244,
+    emissive: isSolid ? INTERIOR.wood : 0x000000,
     emissiveIntensity: isSolid ? GLOW.ceiling : 0,
     roughness: 0.9,
     transparent: true,
@@ -359,10 +412,11 @@ export function buildBoxShell(
     const mat = new Mesh(
       new PlaneGeometry(screenW * 0.86, boxD * 0.8),
       new MeshStandardMaterial({
+        ...lining(scans?.felt, screenW * 0.86, boxD * 0.8),
         color: INTERIOR.mat,
         emissive: INTERIOR.mat,
         emissiveIntensity: GLOW.floor,
-        roughness: 0.95,
+        roughness: 1,
       }),
     )
     mat.rotation.x = -Math.PI / 2
