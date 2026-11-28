@@ -326,6 +326,16 @@ export interface EyePosition {
 }
 
 export type InputMode = 'pointer' | 'camera' | 'gyroscope' | 'keyboard'
+
+/** Why head tracking or motion couldn't start. Shown in the status chip and prompt card. */
+export type TrackingError =
+  | 'camera-blocked'
+  | 'camera-missing'
+  | 'camera-busy'
+  | 'camera-unavailable'
+  | 'tracker-failed'
+  | 'motion-blocked'
+  | 'motion-unsupported'
 export type SceneMode = 'furniture' | 'cards'
 export type RenderMode = 'xray' | 'solid'
 export type CardDisplayMode = 'single' | 'fan' | 'carousel' | 'stack'

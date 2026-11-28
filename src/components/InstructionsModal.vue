@@ -1,16 +1,77 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted } from 'vue'
 import { useAppStore } from '@/stores/app'
+import type { TrackingError } from '@/types'
+import { writeTrackingPref } from '@/utils/trackingPrefs'
 
 // Non-blocking prompt card: the scene is live behind it and parallax already
 // follows the mouse or a touch drag. Head tracking (desktop) or motion
-// (mobile) is offered as an upgrade.
+// (mobile) is offered as an upgrade. When starting it fails, the same card
+// says what happened and offers Try again.
 
 const props = defineProps<{
   isMobile: boolean
 }>()
 
 const store = useAppStore()
+
+interface ErrorCopy {
+  title: string
+  body: string
+  /** False when trying again can't help (no sensor at all). */
+  canRetry: boolean
+}
+
+const ERROR_COPY: Record<TrackingError, ErrorCopy> = {
+  'camera-blocked': {
+    title: 'Your browser blocked the camera',
+    body: 'Allow camera access for this site in your browser settings, then try again. Mouse parallax keeps working until you do.',
+    canRetry: true,
+  },
+  'camera-missing': {
+    title: 'No camera found',
+    body: 'Connect a webcam, then try again. Mouse parallax keeps working in the meantime.',
+    canRetry: true,
+  },
+  'camera-busy': {
+    title: 'Your camera is in use',
+    body: 'Another app or tab is using the camera. Close it, then try again. Mouse parallax keeps working in the meantime.',
+    canRetry: true,
+  },
+  'camera-unavailable': {
+    title: "The camera didn't start",
+    body: "Your browser didn't provide a camera feed. Try again, or keep using the mouse.",
+    canRetry: true,
+  },
+  'tracker-failed': {
+    title: "Head tracking didn't load",
+    body: "The face detector couldn't be downloaded. Check your connection, then try again. Mouse parallax keeps working in the meantime.",
+    canRetry: true,
+  },
+  'motion-blocked': {
+    title: 'Motion access was blocked',
+    body: 'Allow motion and orientation access for this site, then try again. Dragging keeps working until you do.',
+    canRetry: true,
+  },
+  'motion-unsupported': {
+    title: "This device doesn't report tilt",
+    body: "Motion isn't available here, so drag to look around instead.",
+    canRetry: false,
+  },
+}
+
+const error = computed(() => (store.trackingError ? ERROR_COPY[store.trackingError] : null))
+
+const startLabel = computed(() => {
+  if (store.isTrackingStarting) return props.isMobile ? 'Starting motion…' : 'Starting camera…'
+  if (error.value) return 'Try again'
+  return props.isMobile ? 'Turn on motion' : 'Enable camera'
+})
+
+const dismissLabel = computed(() => {
+  if (!error.value) return 'Not now'
+  return props.isMobile ? 'Keep dragging' : 'Keep using mouse'
+})
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && store.showInstructions) {
@@ -27,6 +88,7 @@ const emit = defineEmits<{
 }>()
 
 function onStart() {
+  if (store.isTrackingStarting) return
   if (props.isMobile) {
     emit('enableGyroscope')
   } else {
@@ -36,6 +98,7 @@ function onStart() {
 
 function onClose() {
   store.showInstructions = false
+  writeTrackingPref('dismissed')
 }
 </script>
 
@@ -44,12 +107,29 @@ function onClose() {
     <section
       v-if="store.showInstructions"
       class="instructions"
-      :aria-label="isMobile ? 'Motion' : 'Head tracking'"
+      :class="{ 'instructions--error': error }"
+      :role="error ? 'alert' : undefined"
+      :aria-label="error ? error.title : isMobile ? 'Motion' : 'Head tracking'"
     >
       <div class="prompt-body">
         <span class="prompt-icon" aria-hidden="true">
           <svg
-            v-if="isMobile"
+            v-if="error"
+            width="22"
+            height="22"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M4 8h3l2-3h6l2 3h3v11H4Z" />
+            <circle cx="12" cy="13" r="3.5" />
+            <path d="M3 3l18 18" />
+          </svg>
+          <svg
+            v-else-if="isMobile"
             width="22"
             height="22"
             viewBox="0 0 24 24"
@@ -78,21 +158,32 @@ function onClose() {
           </svg>
         </span>
         <div class="prompt-text">
-          <h2>{{ isMobile ? 'Look around' : 'See the box in real 3D' }}</h2>
-          <p v-if="isMobile">
-            Drag to look around, or turn on motion and the box shifts as you tilt your phone.
-          </p>
-          <p v-else>
-            Move your mouse to look around. Turn on your webcam and the view follows your head, like
-            looking through a window.
-          </p>
+          <template v-if="error">
+            <h2>{{ error.title }}</h2>
+            <p>{{ error.body }}</p>
+          </template>
+          <template v-else>
+            <h2>{{ isMobile ? 'Look around' : 'See the box in real 3D' }}</h2>
+            <p v-if="isMobile">
+              Drag to look around, or turn on motion and the box shifts as you tilt your phone.
+            </p>
+            <p v-else>
+              Move your mouse to look around. Turn on your webcam and the view follows your head,
+              like looking through a window.
+            </p>
+          </template>
         </div>
       </div>
       <div class="prompt-actions">
-        <button class="start-btn" @click="onStart">
-          {{ isMobile ? 'Turn on motion' : 'Enable camera' }}
+        <button
+          v-if="!error || error.canRetry"
+          class="start-btn"
+          :disabled="store.isTrackingStarting"
+          @click="onStart"
+        >
+          {{ startLabel }}
         </button>
-        <button class="dismiss-btn" @click="onClose">Not now</button>
+        <button class="dismiss-btn" @click="onClose">{{ dismissLabel }}</button>
       </div>
     </section>
   </Transition>
@@ -176,8 +267,22 @@ function onClose() {
   font-weight: 600;
 }
 
-.start-btn:hover {
+.start-btn:hover:not(:disabled) {
   background: #5fe4cd;
+}
+
+.start-btn:disabled {
+  cursor: progress;
+  opacity: 0.7;
+}
+
+.instructions--error {
+  border-color: #a3513f;
+}
+
+.instructions--error .prompt-icon {
+  background: #3a1d17;
+  color: #ffb3a1;
 }
 
 .dismiss-btn {

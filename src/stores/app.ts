@@ -10,7 +10,9 @@ import type {
   RenderMode,
   SceneMode,
   ShaderConfigs,
+  TrackingError,
 } from '@/types'
+import { readTrackingPref } from '@/utils/trackingPrefs'
 import { CARD_DEFAULTS, DEFAULT_CARD, DEFAULT_CONFIG, STARTUP_CARD_ID } from '@/data/defaults'
 import { CARD_CATALOG, loadSetCatalog, SET_REGISTRY } from '@/data/cardCatalog'
 import { mulberry32 } from '@/three/utils'
@@ -105,7 +107,11 @@ export const useAppStore = defineStore('app', () => {
   const isPerfOverlayOpen = ref(false)
   const statusText = ref('Waiting for camera')
   /** Whether the non-blocking head-tracking / motion prompt card is shown. */
-  const showInstructions = ref(true)
+  const showInstructions = ref(readTrackingPref() === null)
+  /** True while the camera or motion permission request is in flight. */
+  const isTrackingStarting = ref(false)
+  /** Why the last attempt to start head tracking or motion failed, if it did. */
+  const trackingError = ref<TrackingError | null>(null)
   const showBoosterModal = ref(false)
 
   // --- Toast notifications ---
@@ -465,6 +471,8 @@ export const useAppStore = defineStore('app', () => {
     isPerfOverlayOpen,
     statusText,
     showInstructions,
+    isTrackingStarting,
+    trackingError,
     showBoosterModal,
     toasts,
     addToast,

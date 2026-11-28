@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { useFullscreen } from '@/composables/useFullscreen'
 import { CARD_CATALOG } from '@/data/cardCatalog'
+import StatusChip from '@/components/StatusChip.vue'
 
 const store = useAppStore()
 const { isFullscreen, toggle: toggleFullscreen } = useFullscreen()
@@ -109,6 +110,7 @@ const displayModes = [
 
     <!-- Zone Right: View & Settings -->
     <div class="zone zone-right">
+      <StatusChip class="mobile-order-9" />
       <button
         class="toolbar-btn mobile-order-3"
         :class="{ accent: store.renderMode === 'solid' }"

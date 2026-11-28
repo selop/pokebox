@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { nextTick, onMounted, ref } from 'vue'
 import ThreeCanvas from './components/ThreeCanvas.vue'
 import VideoFeed from './components/VideoFeed.vue'
 import StatusIndicator from './components/StatusIndicator.vue'
@@ -15,6 +15,7 @@ import PerfOverlay from './components/PerfOverlay.vue'
 import ToastContainer from './components/ToastContainer.vue'
 import { useFaceTracking } from './composables/useFaceTracking'
 import { useAppStore } from './stores/app'
+import { readTrackingPref, writeTrackingPref } from './utils/trackingPrefs'
 
 const store = useAppStore()
 
@@ -23,14 +24,11 @@ const videoElRef = ref<HTMLVideoElement | null>(null)
 const threeCanvasRef = ref<InstanceType<typeof ThreeCanvas> | null>(null)
 
 // Lazy-init face tracking when camera is requested
-let faceTrackingStarted = false
 const faceTracking = useFaceTracking(videoElRef)
 
 function onEnableCamera() {
-  if (faceTrackingStarted) return
-  faceTrackingStarted = true
   // Get the video element from the VideoFeed component
-  if (videoFeedRef.value?.videoEl) {
+  if (!videoElRef.value && videoFeedRef.value?.videoEl) {
     videoElRef.value = videoFeedRef.value.videoEl
   }
   faceTracking.start()
@@ -38,15 +36,46 @@ function onEnableCamera() {
 
 async function onEnableGyroscope() {
   const gyroscope = threeCanvasRef.value?.gyroscope
-  if (!gyroscope) return
+  if (!gyroscope || store.isTrackingStarting) return
+  store.trackingError = null
+  store.isTrackingStarting = true
   const ok = await gyroscope.start()
+  store.isTrackingStarting = false
   if (ok) {
     store.inputMode = 'gyroscope'
     store.isTrackingActive = true
     store.statusText = 'Gyroscope active'
     store.showInstructions = false
+    writeTrackingPref('enabled')
+  } else {
+    store.showInstructions = true
   }
 }
+
+/**
+ * Visitors who turned head tracking on before get it back without a click,
+ * but only when the browser still grants the camera without asking.
+ * Motion on iOS always needs a tap, so mobile just shows the prompt again.
+ */
+async function resumeTracking() {
+  if (store.isMobile || readTrackingPref() !== 'enabled') return
+  try {
+    const status = await navigator.permissions?.query({ name: 'camera' as PermissionName })
+    if (status?.state === 'granted') {
+      await nextTick()
+      onEnableCamera()
+      return
+    }
+  } catch {
+    // Permissions API without camera support (Firefox, older Safari)
+  }
+  store.showInstructions = true
+}
+
+onMounted(() => {
+  if (store.isMobile && readTrackingPref() === 'enabled') store.showInstructions = true
+  resumeTracking()
+})
 </script>
 
 <template>
@@ -58,7 +87,11 @@ async function onEnableGyroscope() {
   <CalibrationPanel v-if="!store.isMobile" />
   <ShaderControlsPanel v-if="!store.isMobile" />
   <GraphicsPanel v-if="!store.isMobile" />
-  <CardSearch v-if="store.cardDisplayMode === 'single' || (store.isMobile && store.cardDisplayMode === 'stack')" />
+  <CardSearch
+    v-if="
+      store.cardDisplayMode === 'single' || (store.isMobile && store.cardDisplayMode === 'stack')
+    "
+  />
   <PerfOverlay />
   <ToastContainer />
   <BoosterPackModal />

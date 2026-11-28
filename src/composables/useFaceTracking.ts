@@ -1,5 +1,7 @@
 import type { Ref } from 'vue'
 import { useAppStore } from '@/stores/app'
+import type { TrackingError } from '@/types'
+import { writeTrackingPref } from '@/utils/trackingPrefs'
 
 // MediaPipe types (loaded from CDN-style npm package)
 declare class FaceDetection {
@@ -43,43 +45,113 @@ export function faceToWorldPosition(
   return { x, y, z }
 }
 
+/** Status-panel text for each failure. */
+export const TRACKING_ERROR_STATUS: Record<TrackingError, string> = {
+  'camera-blocked': 'Camera blocked',
+  'camera-missing': 'No camera found',
+  'camera-busy': 'Camera in use',
+  'camera-unavailable': 'Camera unavailable',
+  'tracker-failed': 'Head tracking failed to load',
+  'motion-blocked': 'Motion blocked',
+  'motion-unsupported': 'Motion not supported',
+}
+
+/** Map a getUserMedia rejection to the reason we show the visitor. */
+export function classifyCameraError(err: unknown): TrackingError {
+  const name = err instanceof Error || err instanceof DOMException ? err.name : ''
+  switch (name) {
+    case 'NotAllowedError':
+    case 'PermissionDeniedError':
+    case 'SecurityError':
+      return 'camera-blocked'
+    case 'NotFoundError':
+    case 'DevicesNotFoundError':
+    case 'OverconstrainedError':
+      return 'camera-missing'
+    case 'NotReadableError':
+    case 'TrackStartError':
+    case 'AbortError':
+      return 'camera-busy'
+    default:
+      return 'camera-unavailable'
+  }
+}
+
 export function useFaceTracking(videoRef: Ref<HTMLVideoElement | null>) {
   const store = useAppStore()
   let faceDetector: FaceDetection | null = null
   let detecting = false
 
-  async function start() {
-    const videoElement = videoRef.value
-    if (!videoElement) return
-
+  async function loadDetector(): Promise<FaceDetection> {
+    if (faceDetector) return faceDetector
     // Dynamically import mediapipe — the npm package exposes global-style modules
     const { FaceDetection: FD } = await import('@mediapipe/face_detection')
-    faceDetector = new FD({
+    const detector = new FD({
       locateFile: (file: string) =>
         `https://cdn.jsdelivr.net/npm/@mediapipe/face_detection/${file}`,
     })
-    faceDetector.setOptions({ model: 'short', minDetectionConfidence: 0.5 })
-    faceDetector.onResults(onFaceResults)
+    detector.setOptions({ model: 'short', minDetectionConfidence: 0.5 })
+    detector.onResults(onFaceResults)
+    faceDetector = detector
+    return detector
+  }
 
+  function fail(error: TrackingError, err: unknown) {
+    console.error('Camera error:', err)
+    store.trackingError = error
+    store.statusText = TRACKING_ERROR_STATUS[error]
+    store.isTrackingStarting = false
+    // Bring the card back so the visitor sees what happened and can retry
+    store.showInstructions = true
+  }
+
+  /** Start head tracking. Safe to call again after a failure (Try again). */
+  async function start(): Promise<boolean> {
+    const videoElement = videoRef.value
+    if (!videoElement || store.isTrackingStarting) return false
+    if (detecting) return true
+
+    store.isTrackingStarting = true
+    store.trackingError = null
+    store.statusText = 'Starting camera'
+
+    // Ask for the camera first so the permission prompt appears straight away
+    let stream: MediaStream
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw new DOMException('getUserMedia is not available', 'NotSupportedError')
+      }
+      stream = await navigator.mediaDevices.getUserMedia({
         video: { width: 640, height: 480, facingMode: 'user' },
       })
-      videoElement.srcObject = stream
-      await new Promise<void>((r) => {
-        videoElement.onloadedmetadata = () => r()
-      })
-
-      store.inputMode = 'camera'
-      store.isTrackingActive = true
-      store.statusText = 'Tracking active'
-      store.showInstructions = false
-      detecting = true
-      detectLoop()
     } catch (err) {
-      console.error('Camera error:', err)
-      store.statusText = 'Camera denied / error'
+      fail(classifyCameraError(err), err)
+      return false
     }
+
+    try {
+      await loadDetector()
+      videoElement.srcObject = stream
+      if (videoElement.readyState < 1) {
+        await new Promise<void>((r) => {
+          videoElement.onloadedmetadata = () => r()
+        })
+      }
+    } catch (err) {
+      for (const track of stream.getTracks()) track.stop()
+      fail('tracker-failed', err)
+      return false
+    }
+
+    store.inputMode = 'camera'
+    store.isTrackingActive = true
+    store.isTrackingStarting = false
+    store.statusText = 'Tracking active'
+    store.showInstructions = false
+    writeTrackingPref('enabled')
+    detecting = true
+    detectLoop()
+    return true
   }
 
   async function detectLoop() {
