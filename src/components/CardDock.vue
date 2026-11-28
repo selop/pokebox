@@ -171,7 +171,7 @@ async function shareCard() {
 
 // --- Hint line (desktop only) ---
 const hint = computed(() => {
-  if (store.inspectedCardId) return 'Arrow keys change card · Esc to close'
+  if (store.inspectedCardId) return 'Arrow keys change card · Esc or a click outside the card closes it'
   switch (store.cardDisplayMode) {
     case 'fan':
       return `${store.isTrackingActive ? 'Move your head' : 'Move the mouse'} to look around · Click a card to inspect · Arrow keys pick a card`

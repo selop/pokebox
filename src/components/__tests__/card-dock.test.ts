@@ -3,7 +3,6 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { setActivePinia, createPinia } from 'pinia'
 import { useAppStore } from '@/stores/app'
 import CardDock from '@/components/CardDock.vue'
-import CardCaption from '@/components/CardCaption.vue'
 import * as catalog from '@/data/cardCatalog'
 import type { CardCatalogEntry } from '@/types'
 
@@ -56,7 +55,7 @@ describe('CardDock', () => {
 
   it('sends previous and next to the scene', async () => {
     const stepCard = vi.fn()
-    store.registerSceneActions({ stepCard, closeInspect: vi.fn() })
+    store.registerSceneActions({ stepCard })
     const wrapper = mount(CardDock)
     await wrapper.find('[aria-label="Next card"]').trigger('click')
     await wrapper.find('[aria-label="Previous card"]').trigger('click')
@@ -97,7 +96,7 @@ describe('CardDock', () => {
   })
 })
 
-describe('CardCaption', () => {
+describe('CardDock in single view', () => {
   let store: ReturnType<typeof useAppStore>
 
   beforeEach(() => {
@@ -109,27 +108,12 @@ describe('CardCaption', () => {
     store.currentCardId = '133'
   })
 
-  it('stays out of the way in the fan until a card is inspected', async () => {
-    const closeInspect = vi.fn()
-    store.registerSceneActions({ stepCard: vi.fn(), closeInspect })
-    const wrapper = mount(CardCaption)
-    expect(wrapper.find('.caption').exists()).toBe(false)
-
-    store.inspectedCardId = '025'
-    await wrapper.vm.$nextTick()
-    expect(wrapper.find('h1').text()).toBe('Pikachu')
-    expect(wrapper.find('.caption-text p').text()).toBe('151 · #025')
-    await wrapper.find('.close-inspect').trigger('click')
-    expect(closeInspect).toHaveBeenCalledOnce()
-  })
-
-  it('has no caption in single view; the slideshow button is in the dock there', async () => {
+  it('holds the slideshow button and moves the arrows beside the card', async () => {
     const dock = mount(CardDock)
     expect(dock.find('.slideshow-btn').exists()).toBe(false)
 
     store.cardDisplayMode = 'single'
     await dock.vm.$nextTick()
-    expect(mount(CardCaption).find('.caption').exists()).toBe(false)
     expect(dock.find('.dock').classes()).toContain('dock--side-arrows')
     const btn = dock.find('.slideshow-btn')
     expect(btn.text()).toBe('Play highlights')

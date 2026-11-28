@@ -151,7 +151,7 @@ Clicking a booster pack in the modal triggers a cinematic "tear open" sequence c
 
 The config/displayCardIds watchers in `useThreeScene` skip rebuilds during `css-anim`/`waiting-load` phases to prevent the fan intro from firing twice.
 
-**Fan inspect**: Click a fan card (or highlight it with the arrow keys and press Enter) to zoom it to the centre; the display mode stays `fan`. `FanAnimator` writes the zooming/zoomed card to `store.inspectedCardId`, which drives the caption's Close button. Esc, Close, or a click outside the card returns it to the hand. Previous/next while inspecting runs the return and the next zoom side by side.
+**Fan inspect**: Click a fan card (or highlight it with the arrow keys and press Enter) to zoom it to the centre; the display mode stays `fan`. `FanAnimator` writes the zooming/zoomed card to `store.inspectedCardId` (the dock's hint line and the Foil shader page follow it). Esc or a click outside the card returns it to the hand; there is no caption or Close button over the card, the dock's hint line says how to close. Previous/next while inspecting runs the return and the next zoom side by side.
 
 **Mobile stack mode**: On mobile, pack opening enters `stack` mode instead of `fan` — 5 cards pile with visible edges, swipeable up/down to cycle. The top card flies off and reappears at the bottom. The dock's previous/next swipe the stack, and its view switch (Stack / Single on mobile) leaves stack for single mode. On mobile the Tune drawer is a bottom sheet with Look, Motion and the About link; "Your screen" and the Advanced pages are desktop-only (`v-if="!store.isMobile"`).
 
@@ -174,7 +174,7 @@ In solid render mode `buildBoxShell` (`src/three/buildBox.ts`) builds a display 
 
 There is no carousel view any more (removed in favour of the slideshow; a `'carousel'` saved by an older build falls back to the fan). In single view the dock's Play button runs the slideshow (`useSceneTimers`, one step every 3s, Space toggles it). By default it plays the set's **highlights**: `store.highlightIds`, from `pickHighlights(setId, catalog)` in `src/data/highlights.ts` — the hand-picked `HIGHLIGHT_PICKS` for the set first, then its showiest foils by holo type and card number, nine at most. From a card that isn't a highlight it leads into the first one, then loops. `store.slideshowHighlights` (a switch in Tune → Look, persisted) turns that off, and the slideshow steps through every card instead. Both go through `CardNavigator` (`goTo(id)` / `navigate(dir)`), so each step gets the fade transition.
 
-### Toolbar, dock and caption
+### Toolbar and dock
 
 The toolbar (`ToolbarButtons.vue`) has two independently-positioned zones on desktop (CSS `display: contents` on the parent, each zone is `position: fixed`):
 
@@ -185,7 +185,6 @@ On mobile, both zones collapse into a single flex-wrap container.
 
 Everything anchored to the bottom edge lives in `App.vue`'s `.bottom-stack` (a fixed, click-through flex column), so nothing hard-codes the dock's height:
 
-- **`CardCaption.vue`** — names the card in front plus the one action of the view: Close (inspecting a fan card; fixed to the right of the card on wide screens). No other view has a caption.
 - **`InstructionsModal.vue`** — the head-tracking / motion prompt card.
 - **`CardDock.vue`** — the same controls in every view: previous card, view switch (Fan / Single; Stack replaces Fan on mobile), search across all sets (loads every set catalog on first focus), share, next card. In single view it also holds the slideshow button ("Play highlights" or "Play slideshow"), and on wide screens (`.dock--side-arrows`, not while Tune is open) the previous/next buttons are fixed to the left and right of the card instead of sitting in the dock. Choosing the active Fan/Stack again deals a new hand.
 
@@ -197,7 +196,7 @@ Everything anchored to the bottom edge lives in `App.vue`'s `.bottom-stack` (a f
 - Every slider is a `tune/TuneSlider.vue` (label tied to the input). The shared `.tune-*` styles live unscoped in `TuneDrawer.vue`, nested under `.tune-drawer`.
 - The drawer takes Esc first (capture-phase handler), as does the pack modal. "Turn off" calls `useFaceTracking().stop()`, which releases the camera stream.
 
-Previous/next go through `store.stepCard(dir)`, and Close through `store.closeInspect()`; both are implemented in `useThreeScene` (they need the animators) and registered with `store.registerSceneActions()`.
+Previous/next go through `store.stepCard(dir)`, which is implemented in `useThreeScene` (it needs the animators) and registered with `store.registerSceneActions()`.
 
 **Keys** (`useThreeScene.onKeydown`, ignored while typing in an input): ←/→ or B/N previous/next card, Enter inspects the highlighted fan card, Esc closes it, Space toggles the slideshow (single), `/` focuses search (`CardDock`), M merges layers (single). The eye moves with A/D, W/S and Q/E (depth), P toggles the perf overlay (`useKeyboardControls`).
 

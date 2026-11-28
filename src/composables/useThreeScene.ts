@@ -252,7 +252,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     if (store.cardDisplayMode !== 'fan' || fanAnimator.isZooming) return
     fanAnimator.startReturnToFan(cardMeshes.value)
   }
-  store.registerSceneActions({ stepCard, closeInspect })
+  store.registerSceneActions({ stepCard })
 
   /** Click on empty box space → return to fan (desktop only). */
   function onSceneClick(e: MouseEvent) {

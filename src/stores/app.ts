@@ -280,17 +280,14 @@ export const useAppStore = defineStore('app', () => {
     currentCardId.value = catalog.length > 0 ? catalog[0]!.id : STARTUP_CARD_ID
   }
 
-  /** Card stepping and inspect-close live in the scene (animations) — set by useThreeScene. */
-  let sceneActions: { stepCard: (dir: number) => void; closeInspect: () => void } | null = null
+  /** Card stepping lives in the scene (animations) — set by useThreeScene. */
+  let sceneActions: { stepCard: (dir: number) => void } | null = null
   function registerSceneActions(actions: NonNullable<typeof sceneActions>) {
     sceneActions = actions
   }
   /** Previous (-1) or next (1) card, whatever the view. */
   function stepCard(dir: number) {
     sceneActions?.stepCard(dir)
-  }
-  function closeInspect() {
-    sceneActions?.closeInspect()
   }
 
   /** Callback for clearing card texture cache — set by useCardLoader. */
@@ -560,7 +557,6 @@ export const useAppStore = defineStore('app', () => {
     registerCacheClear,
     registerSceneActions,
     stepCard,
-    closeInspect,
     goToCard,
     switchSet,
     openPack,

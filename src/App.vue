@@ -7,7 +7,6 @@ import ToolbarButtons from './components/ToolbarButtons.vue'
 import TuneDrawer from './components/TuneDrawer.vue'
 import InstructionsModal from './components/InstructionsModal.vue'
 import BoosterPackModal from './components/BoosterPackModal.vue'
-import CardCaption from './components/CardCaption.vue'
 import CardDock from './components/CardDock.vue'
 import PerfOverlay from './components/PerfOverlay.vue'
 import ToastContainer from './components/ToastContainer.vue'
@@ -105,10 +104,6 @@ onMounted(() => {
   <BoosterPackModal />
   <!-- Everything anchored to the bottom edge stacks here, so nothing needs to know the dock's height -->
   <div class="bottom-stack" :class="{ 'bottom-stack--beside-tune': store.tunePage }">
-    <!-- On phones the first-run prompt gets the space to itself -->
-    <CardCaption
-      v-if="store.sceneMode === 'cards' && !(store.isMobile && store.showInstructions)"
-    />
     <InstructionsModal
       :is-mobile="store.isMobile"
       @enable-camera="onEnableCamera"
