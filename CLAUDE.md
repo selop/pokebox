@@ -172,9 +172,9 @@ On mobile, both zones collapse into a single flex-wrap container.
 
 Everything anchored to the bottom edge lives in `App.vue`'s `.bottom-stack` (a fixed, click-through flex column), so nothing hard-codes the dock's height:
 
-- **`CardCaption.vue`** — names the card in front plus the one action of the current view: Play/Stop slideshow and float toggle (single), Close (inspecting a fan card), Pause/Resume rotation (carousel). On wide screens it is fixed beside the card in single/inspect.
+- **`CardCaption.vue`** — names the card in front plus the one action of the view: Close (inspecting a fan card, fixed to the right of the card on wide screens) or Pause/Resume rotation (carousel). Single view has no caption.
 - **`InstructionsModal.vue`** — the head-tracking / motion prompt card.
-- **`CardDock.vue`** — the same controls in every view: previous card, view switch (Fan / Single / Carousel; Stack replaces Fan on mobile), search across all sets (loads every set catalog on first focus), share, next card. Choosing the active Fan/Stack again deals a new hand.
+- **`CardDock.vue`** — the same controls in every view: previous card, view switch (Fan / Single / Carousel; Stack replaces Fan on mobile), search across all sets (loads every set catalog on first focus), share, next card. In single view it also holds Play/Stop slideshow, and on wide screens (`.dock--side-arrows`, not while Tune is open) the previous/next buttons are fixed to the left and right of the card instead of sitting in the dock. Choosing the active Fan/Stack again deals a new hand.
 
 **Tune drawer** (`TuneDrawer.vue`) is the only settings surface. `store.tunePage` (`null` = closed, `'main'`, or an Advanced page) drives it:
 

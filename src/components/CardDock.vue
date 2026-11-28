@@ -197,9 +197,15 @@ const hint = computed(() => {
     </Transition>
 
     <!-- mousedown.prevent on the buttons: a mouse click leaves keyboard focus alone, so Space and the arrow keys keep driving the scene -->
-    <nav class="dock" aria-label="Browse cards">
+    <!-- In single view on a wide screen, previous and next sit beside the card
+         (not while the Tune drawer covers the right-hand side) -->
+    <nav
+      class="dock"
+      :class="{ 'dock--side-arrows': store.cardDisplayMode === 'single' && !store.tunePage }"
+      aria-label="Browse cards"
+    >
       <button
-        class="dock-btn dock-btn--icon"
+        class="dock-btn dock-btn--icon dock-prev"
         aria-label="Previous card"
         @mousedown.prevent
         @click="store.stepCard(-1)"
@@ -285,7 +291,22 @@ const hint = computed(() => {
       </button>
 
       <button
-        class="dock-btn dock-btn--icon"
+        v-if="store.cardDisplayMode === 'single'"
+        class="dock-btn slideshow-btn"
+        :aria-label="store.isSlideshowActive ? 'Stop slideshow' : 'Play slideshow'"
+        @mousedown.prevent
+        @click="store.toggleSlideshow()"
+      >
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+          <path :d="store.isSlideshowActive ? 'M7 7h10v10H7Z' : 'M8 5v14l11-7Z'" />
+        </svg>
+        <span class="share-label">{{
+          store.isSlideshowActive ? 'Stop slideshow' : 'Play slideshow'
+        }}</span>
+      </button>
+
+      <button
+        class="dock-btn dock-btn--icon dock-next"
         aria-label="Next card"
         @mousedown.prevent
         @click="store.stepCard(1)"
@@ -549,6 +570,42 @@ button:focus-visible {
   text-align: center;
   font-size: 13px;
   color: #b8b2a7;
+}
+
+/* Single view with room beside the card: previous on its left, next on its right.
+   The card is 85% of the viewport height tall, so half its width is ~30.5vh. */
+@media (min-width: 769px) and (min-aspect-ratio: 13/10) {
+  .dock--side-arrows .dock-prev,
+  .dock--side-arrows .dock-next {
+    position: fixed;
+    top: 50%;
+    width: 56px;
+    height: 56px;
+    transform: translateY(-50%);
+    border-radius: 16px;
+    background: rgba(28, 26, 24, 0.88);
+    border: 1px solid #3a362f;
+  }
+
+  .dock--side-arrows .dock-prev {
+    right: calc(50% + 30.5vh + 32px);
+  }
+
+  .dock--side-arrows .dock-next {
+    left: calc(50% + 30.5vh + 32px);
+  }
+
+  .dock--side-arrows .dock-prev:hover,
+  .dock--side-arrows .dock-next:hover {
+    background: #2a2723;
+    border-color: #5a544a;
+  }
+
+  .dock--side-arrows .dock-prev svg,
+  .dock--side-arrows .dock-next svg {
+    width: 24px;
+    height: 24px;
+  }
 }
 
 @media (max-width: 768px) {

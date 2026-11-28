@@ -4,19 +4,16 @@ import { useAppStore } from '@/stores/app'
 import { CARD_CATALOG, cardName, SET_REGISTRY } from '@/data/cardCatalog'
 
 // Names the card in front and carries the one action that belongs to the
-// current view: slideshow (single), Close (inspecting a fan card), or
-// pausing the rotation (carousel).
+// view: Close (inspecting a fan card) or pausing the rotation (carousel).
+// Single view has no caption; its slideshow button is in the dock.
 
 const store = useAppStore()
 
 const setLabel = (id: string) => SET_REGISTRY.find((s) => s.id === id)?.label ?? ''
 
-const kind = computed<'inspect' | 'single' | 'carousel' | null>(() => {
+const kind = computed<'inspect' | 'carousel' | null>(() => {
   if (store.inspectedCardId) return 'inspect'
-  if (store.cardDisplayMode === 'single' || store.cardDisplayMode === 'carousel') {
-    return store.cardDisplayMode
-  }
-  return null
+  return store.cardDisplayMode === 'carousel' ? 'carousel' : null
 })
 
 const card = computed(() => {
@@ -51,14 +48,6 @@ const card = computed(() => {
             <path d="M6 6l12 12M18 6 6 18" />
           </svg>
           <span>Close</span>
-        </button>
-      </template>
-      <template v-else-if="kind === 'single'">
-        <button class="caption-btn slideshow-btn" @click="store.toggleSlideshow()">
-          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
-            <path :d="store.isSlideshowActive ? 'M7 7h10v10H7Z' : 'M8 5v14l11-7Z'" />
-          </svg>
-          <span>{{ store.isSlideshowActive ? 'Stop slideshow' : 'Play slideshow' }}</span>
         </button>
       </template>
       <template v-else>
@@ -158,41 +147,25 @@ svg {
   stroke-linejoin: round;
 }
 
-/* Room beside the card: single sits to its left, inspect to its right.
+/* Room beside the card: the inspect caption sits to its right.
    The card is 85% of the viewport height tall, so half its width is ~30.5vh. */
 @media (min-width: 769px) and (min-aspect-ratio: 13/10) {
-  .caption--single,
   .caption--inspect {
     position: fixed;
     top: 50%;
+    left: calc(50% + 30.5vh + 40px);
     width: 240px;
     padding: 16px;
     transform: translateY(-50%);
     flex-direction: column;
+    align-items: flex-start;
     gap: 12px;
   }
 
-  .caption--single {
-    right: calc(50% + 30.5vh + 32px);
-    align-items: flex-end;
-    text-align: right;
-  }
-
-  .caption--single .caption-actions {
-    justify-content: flex-end;
-  }
-
-  .caption--inspect {
-    left: calc(50% + 30.5vh + 40px);
-    align-items: flex-start;
-  }
-
-  .caption--single h1,
   .caption--inspect h1 {
     font-size: 24px;
   }
 
-  .caption--single p,
   .caption--inspect p {
     margin-top: 4px;
   }

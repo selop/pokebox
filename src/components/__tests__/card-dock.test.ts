@@ -123,11 +123,15 @@ describe('CardCaption', () => {
     expect(closeInspect).toHaveBeenCalledOnce()
   })
 
-  it('names the single card and toggles the slideshow', async () => {
+  it('has no caption in single view; the slideshow button is in the dock there', async () => {
+    const dock = mount(CardDock)
+    expect(dock.find('.slideshow-btn').exists()).toBe(false)
+
     store.cardDisplayMode = 'single'
-    const wrapper = mount(CardCaption)
-    expect(wrapper.find('h1').text()).toBe('Eevee')
-    const btn = wrapper.find('.slideshow-btn')
+    await dock.vm.$nextTick()
+    expect(mount(CardCaption).find('.caption').exists()).toBe(false)
+    expect(dock.find('.dock').classes()).toContain('dock--side-arrows')
+    const btn = dock.find('.slideshow-btn')
     expect(btn.text()).toBe('Play slideshow')
     await btn.trigger('click')
     expect(store.isSlideshowActive).toBe(true)
