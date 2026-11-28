@@ -24,7 +24,7 @@ import {
 import { Line2 } from 'three/examples/jsm/lines/Line2.js'
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
-import type { Texture } from 'three'
+import type { LightShadow, Texture } from 'three'
 import type { DerivedDimensions, LightConfig, RenderMode } from '@/types'
 import { DEFAULT_ROOM, type PrintShape, type RoomTheme } from '@/data/rooms'
 
@@ -205,6 +205,19 @@ export function applyRoom(scene: Scene, room: RoomTheme, silhouettes?: Texture |
  * each carries part of its own colour as glow.
  */
 const GLOW = { side: 0.45, floor: 0.35, ceiling: 0.55 }
+
+/**
+ * Soft shadows (the renderer blurs its shadow maps, see useThreeScene). A small
+ * map blurred a few texels wide is both what makes them soft and what keeps
+ * them cheap: at this size five texels are over half a centimetre on the wall,
+ * and the blur's cost grows with the map's area times its samples.
+ */
+function soften(shadow: LightShadow) {
+  shadow.mapSize.set(512, 512)
+  shadow.radius = 5
+  shadow.blurSamples = 8
+  shadow.bias = -0.001
+}
 
 /** Sealed veneer: a little sheen under the spotlight. */
 const WOOD_ROUGHNESS = 0.6
@@ -552,6 +565,24 @@ export function buildBoxShell(
     const dirLight = new DirectionalLight(0xffffff, dirI)
     dirLight.name = 'solidDir'
     dirLight.position.set(0, hh * 0.8, boxD * 0.5)
+    // The room light comes from the front and above, so each card and prop
+    // throws its shadow straight back: onto the mat and up the back wall behind
+    // it. That is what places them in the box. Kept light, the walls stay bright.
+    dirLight.castShadow = true
+    soften(dirLight.shadow)
+    dirLight.shadow.intensity = 0.6
+    // Its shadow camera is a box around the light; make it hold the whole room,
+    // in front of the screen plane too (cards in the fan come forward of it)
+    const reach = Math.hypot(hw, hh, boxD)
+    Object.assign(dirLight.shadow.camera, {
+      left: -reach,
+      right: reach,
+      top: reach,
+      bottom: -reach,
+      near: -reach,
+      far: reach * 2,
+    })
+    dirLight.shadow.camera.updateProjectionMatrix()
     scene.add(dirLight)
 
     const backLight = new PointLight(0xdde8ff, backI, boxD * 2)
@@ -615,12 +646,9 @@ export function buildBoxShell(
   const spotlight = new SpotLight(0xffffff, spotI, 0, (spotAngle * Math.PI) / 180, spotPenumbra, 0)
   spotlight.name = 'headSpotlight'
   spotlight.castShadow = true
-  spotlight.shadow.mapSize.width = 4096
-  spotlight.shadow.mapSize.height = 4096
-  spotlight.shadow.radius = 10
+  soften(spotlight.shadow)
   spotlight.shadow.camera.near = 5
   spotlight.shadow.camera.far = dims.eyeDefaultZ + boxD
-  spotlight.shadow.bias = -0.001
   spotlight.position.set(hw * spotX, hh * spotY, boxD * 0.1)
   spotlight.target.position.set(-hw * spotX * 0.4, -hh * spotY * 0.2, -boxD * 0.6)
   scene.add(spotlight)

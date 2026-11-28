@@ -10,13 +10,13 @@ import {
   MeshStandardMaterial,
   NeutralToneMapping,
   NoToneMapping,
-  PCFSoftShadowMap,
   PerspectiveCamera,
   PointLight,
   Raycaster,
   Scene,
   SpotLight,
   TextureLoader,
+  VSMShadowMap,
   Vector2,
   WebGLRenderer,
 } from 'three'
@@ -284,7 +284,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     renderer.setSize(window.innerWidth, window.innerHeight)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = PCFSoftShadowMap
+    // Blurred shadow maps: wide, soft edges that read as shade rather than as dark polygons
+    renderer.shadowMap.type = VSMShadowMap
     // Linear output color space tells OutputPass to apply tone mapping only,
     // skipping linearToSRGB conversion.  Card shaders already output gamma-space
     // sRGB directly; an extra sRGB transfer would double-gamma them (milky look).
