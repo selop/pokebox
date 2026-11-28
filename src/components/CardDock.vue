@@ -270,7 +270,7 @@ const hint = computed(() => {
             ref="inputRef"
             v-model="query"
             type="search"
-            placeholder="Search all sets"
+            :placeholder="store.isMobile ? 'Search' : 'Search all sets'"
             aria-label="Search all sets"
             role="combobox"
             aria-controls="dock-search-results"
@@ -329,13 +329,9 @@ const hint = computed(() => {
   gap: 12px;
   max-width: 100%;
   pointer-events: auto;
-  color: #f3efe8;
+  color: var(--ink);
   font-family:
-    Inter,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
+    var(--font);
   font-size: 14px;
 }
 
@@ -359,7 +355,7 @@ button {
 }
 
 button:focus-visible {
-  outline: 2px solid #3ddbc0;
+  outline: var(--focus);
   outline-offset: 2px;
 }
 
@@ -373,9 +369,10 @@ button:focus-visible {
   max-width: 100%;
   box-sizing: border-box;
   padding: 8px;
-  border-radius: 16px;
-  background: #1c1a18;
-  border: 1px solid #3a362f;
+  border-radius: var(--r-panel);
+  background: var(--paper);
+  border: var(--line);
+  box-shadow: var(--lift);
 }
 
 .dock-btn {
@@ -386,7 +383,7 @@ button:focus-visible {
   height: 44px;
   padding: 0 14px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-control);
   background: transparent;
   font-weight: 500;
 }
@@ -398,29 +395,30 @@ button:focus-visible {
 
 .dock-btn:hover,
 .view-btn:hover {
-  background: #2a2723;
+  background: var(--well-hover);
 }
 
 .views {
   display: flex;
   gap: 2px;
   padding: 2px;
-  border-radius: 10px;
-  background: #0d0c0b;
+  border-radius: var(--r-control);
+  background: var(--well);
 }
 
 .view-btn {
   height: 44px;
   padding: 0 16px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-inner);
   background: transparent;
   font-weight: 500;
 }
 
 .view-btn[aria-pressed='true'] {
-  background: #3ddbc0;
-  color: #06231d;
+  background: var(--pika);
+  box-shadow: inset 0 0 0 2px var(--ink);
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -435,15 +433,15 @@ button:focus-visible {
   height: 44px;
   padding: 0 12px;
   box-sizing: border-box;
-  border-radius: 10px;
-  background: #0d0c0b;
-  border: 1px solid #3a362f;
-  color: #b8b2a7;
+  border-radius: var(--r-control);
+  background: var(--well);
+  border: 2px solid var(--hairline);
+  color: var(--ink-soft);
   cursor: text;
 }
 
 .search-field:focus-within {
-  outline: 2px solid #3ddbc0;
+  outline: var(--focus);
   outline-offset: -1px;
 }
 
@@ -453,11 +451,11 @@ button:focus-visible {
   background: transparent;
   border: 0;
   outline: 0;
-  color: #f3efe8;
+  color: var(--ink);
 }
 
 .search-field input::placeholder {
-  color: #b8b2a7;
+  color: var(--ink-soft);
   opacity: 1;
 }
 
@@ -468,16 +466,16 @@ button:focus-visible {
 .results {
   position: absolute;
   left: 0;
-  bottom: 56px;
+  bottom: calc(100% + 16px);
   width: 340px;
   max-height: min(420px, 50vh);
   overflow-y: auto;
   box-sizing: border-box;
   padding: 6px;
   border-radius: 12px;
-  background: #1c1a18;
-  border: 1px solid #3a362f;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+  background: var(--paper);
+  border: var(--line);
+  box-shadow: var(--lift);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -486,7 +484,7 @@ button:focus-visible {
 .results-count {
   margin: 6px 10px;
   font-size: 13px;
-  color: #b8b2a7;
+  color: var(--ink-soft);
 }
 
 .result {
@@ -496,13 +494,13 @@ button:focus-visible {
   gap: 12px;
   padding: 6px 10px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--r-inner);
   background: transparent;
   text-align: left;
 }
 
 .result--active {
-  background: #12332d;
+  background: var(--pika-soft);
 }
 
 .result-thumb {
@@ -511,7 +509,7 @@ button:focus-visible {
   height: 42px;
   object-fit: cover;
   border-radius: 4px;
-  background: #3a362f;
+  background: var(--hairline);
 }
 
 .result-text {
@@ -530,7 +528,7 @@ button:focus-visible {
 
 .result-set {
   font-size: 13px;
-  color: #b8b2a7;
+  color: var(--ink-soft);
 }
 
 .copied {
@@ -541,9 +539,9 @@ button:focus-visible {
   margin: 0;
   padding: 0 14px;
   border-radius: 18px;
-  background: #12332d;
-  border: 1px solid #3ddbc0;
-  color: #3ddbc0;
+  background: var(--pika);
+  border: var(--line);
+  color: var(--ink);
   font-size: 13px;
   font-weight: 500;
 }
@@ -566,10 +564,10 @@ button:focus-visible {
   margin: 0;
   padding: 4px 12px;
   border-radius: 12px;
-  background: rgba(13, 12, 11, 0.72);
+  background: rgba(255, 255, 255, 0.92);
   text-align: center;
   font-size: 13px;
-  color: #b8b2a7;
+  color: var(--ink-soft);
 }
 
 /* Single view with room beside the card: previous on its left, next on its right.
@@ -582,9 +580,10 @@ button:focus-visible {
     width: 56px;
     height: 56px;
     transform: translateY(-50%);
-    border-radius: 16px;
-    background: rgba(28, 26, 24, 0.88);
-    border: 1px solid #3a362f;
+    border-radius: var(--r-panel);
+    background: var(--paper);
+    border: var(--line);
+    box-shadow: var(--lift);
   }
 
   .dock--side-arrows .dock-prev {
@@ -597,8 +596,8 @@ button:focus-visible {
 
   .dock--side-arrows .dock-prev:hover,
   .dock--side-arrows .dock-next:hover {
-    background: #2a2723;
-    border-color: #5a544a;
+    background: var(--well-hover);
+    border-color: var(--blue);
   }
 
   .dock--side-arrows .dock-prev svg,

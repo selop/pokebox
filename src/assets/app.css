@@ -1,3 +1,36 @@
+:root {
+  /* Surfaces */
+  --paper: #ffffff; /* panels and floating buttons */
+  --well: #e8f0ff; /* inset controls: search field, selects, view switch */
+  --well-hover: #d3e1ff;
+  --hairline: #b9c6ea; /* borders of controls inside a panel */
+
+  /* Ink */
+  --ink: #1b2a5c; /* text, and the outline of everything that floats over the scene */
+  --ink-soft: #56628f; /* secondary text */
+
+  /* Colour */
+  --pika: #ffcb05; /* selected and primary */
+  --pika-bright: #ffdb4d;
+  --pika-soft: #fff3b8;
+  --blue: #2a66c8; /* links, focus, sliders */
+  --red: #d93a1c; /* errors only */
+  --red-ink: #a8200d;
+  --red-soft: #ffe6e0;
+  --amber: #f5a623; /* status: mouse or idle */
+  --green: #1faa59; /* status: tracking on */
+
+  /* Shape: white menu boxes with an ink outline, sitting on a hard shadow */
+  --line: 2px solid var(--ink);
+  --lift: 0 3px 0 var(--ink);
+  --focus: 3px solid var(--blue);
+  --r-panel: 22px;
+  --r-control: 14px;
+  --r-inner: 10px;
+
+  --font: 'M PLUS Rounded 1c', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
 * {
   margin: 0;
   padding: 0;
@@ -6,14 +39,10 @@
 
 body {
   font-family:
-    Inter,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
+    var(--font);
   font-size: 14px;
-  background: #0d0c0b;
-  color: #f3efe8;
+  background: var(--well);
+  color: var(--ink);
   overflow: hidden;
   min-height: 100vh;
 }

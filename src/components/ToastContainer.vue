@@ -36,14 +36,12 @@ const store = useAppStore()
 .toast-item {
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 10px;
-  background: #3a1d17;
-  border: 1px solid #a3513f;
-  color: #ffb3a1;
+  border-radius: var(--r-control);
+  background: var(--red-soft);
+  border: 2px solid var(--red);
+  color: var(--red-ink);
   font:
-    500 14px Inter,
-    system-ui,
-    sans-serif;
+    500 14px var(--font);
   white-space: nowrap;
   pointer-events: auto;
   cursor: pointer;
@@ -53,7 +51,7 @@ const store = useAppStore()
 }
 
 .toast-item:focus-visible {
-  outline: 2px solid #3ddbc0;
+  outline: var(--focus);
   outline-offset: 2px;
 }
 

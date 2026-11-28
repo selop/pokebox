@@ -30,9 +30,10 @@ const store = useAppStore()
   z-index: 50;
   width: 160px;
   box-sizing: border-box;
-  background: rgba(28, 26, 24, 0.9);
-  border: 1px solid #3a362f;
-  border-radius: 10px;
+  background: var(--paper);
+  border: var(--line);
+  box-shadow: var(--lift);
+  border-radius: var(--r-control);
   padding: 12px 14px;
   font-size: 13px;
 }
@@ -40,7 +41,7 @@ const store = useAppStore()
 .tracking-data h3 {
   font-size: 13px;
   font-weight: 600;
-  color: #b8b2a7;
+  color: var(--ink-soft);
   margin-bottom: 8px;
 }
 
@@ -49,11 +50,11 @@ const store = useAppStore()
   justify-content: space-between;
   gap: 20px;
   margin-bottom: 4px;
-  color: #b8b2a7;
+  color: var(--ink-soft);
 }
 
 .data-value {
-  color: #f3efe8;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 

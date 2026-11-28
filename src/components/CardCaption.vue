@@ -74,31 +74,27 @@ const card = computed(() => {
   max-width: 100%;
   box-sizing: border-box;
   padding: 12px 16px;
-  border-radius: 16px;
+  border-radius: var(--r-panel);
   /* The scene behind is busy, so the text gets its own ground */
-  background: rgba(28, 26, 24, 0.88);
-  border: 1px solid #3a362f;
+  background: var(--paper);
+  border: var(--line);
+  box-shadow: var(--lift);
   pointer-events: auto;
-  color: #f3efe8;
+  color: var(--ink);
   font-family:
-    Inter,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
+    var(--font);
 }
 
 h1 {
   margin: 0;
   font:
-    700 22px 'Syne',
-    sans-serif;
+    800 22px var(--font);
 }
 
 p {
   margin: 2px 0 0;
   font-size: 14px;
-  color: #b8b2a7;
+  color: var(--ink-soft);
 }
 
 .caption-hint {
@@ -119,9 +115,9 @@ p {
   gap: 8px;
   height: 44px;
   padding: 0 14px;
-  border-radius: 10px;
-  background: #0d0c0b;
-  border: 1px solid #3a362f;
+  border-radius: var(--r-control);
+  background: var(--well);
+  border: 2px solid var(--hairline);
   color: inherit;
   font: inherit;
   font-size: 14px;
@@ -130,11 +126,11 @@ p {
 }
 
 .caption-btn:hover {
-  border-color: #5a544a;
+  border-color: var(--blue);
 }
 
 .caption-btn:focus-visible {
-  outline: 2px solid #3ddbc0;
+  outline: var(--focus);
   outline-offset: 2px;
 }
 

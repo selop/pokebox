@@ -66,13 +66,14 @@ const m = perfTracker.metrics
   bottom: 16px;
   right: 16px;
   z-index: 60;
-  background: rgba(28, 26, 24, 0.9);
-  border: 1px solid #3a362f;
-  border-radius: 10px;
+  background: var(--paper);
+  border: var(--line);
+  box-shadow: var(--lift);
+  border-radius: var(--r-control);
   padding: 10px 14px;
-  font-family: 'Space Mono', monospace;
+  font-family: var(--font);
   font-size: 13px;
-  color: #b8b2a7;
+  color: var(--ink-soft);
   min-width: 220px;
   pointer-events: none;
 }
@@ -86,7 +87,7 @@ const m = perfTracker.metrics
 }
 
 .perf-label {
-  color: #3ddbc0;
+  color: var(--blue);
   font-size: 12px;
   letter-spacing: 0.08em;
   margin-bottom: 2px;
@@ -99,11 +100,11 @@ const m = perfTracker.metrics
 }
 
 .perf-key {
-  color: #b8b2a7;
+  color: var(--ink-soft);
 }
 
 .perf-val {
-  color: #f3efe8;
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 

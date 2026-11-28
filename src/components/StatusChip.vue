@@ -72,16 +72,13 @@ function onClick() {
   gap: 8px;
   height: 32px;
   padding: 0 12px;
-  border-radius: 16px;
-  background: #1c1a18;
-  border: 1px solid #3a362f;
-  color: #b8b2a7;
+  border-radius: var(--r-panel);
+  background: var(--paper);
+  border: var(--line);
+  box-shadow: 0 2px 0 var(--ink);
+  color: var(--ink-soft);
   font-family:
-    Inter,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
+    var(--font);
   font-size: 13px;
   white-space: nowrap;
 }
@@ -99,12 +96,12 @@ button.status-chip::after {
 }
 
 button.status-chip:hover {
-  border-color: #5a544a;
-  color: #f3efe8;
+  border-color: var(--blue);
+  color: var(--ink);
 }
 
 button.status-chip:focus-visible {
-  outline: 2px solid #3ddbc0;
+  outline: var(--focus);
   outline-offset: 2px;
 }
 
@@ -112,26 +109,26 @@ button.status-chip:focus-visible {
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #f2b450;
+  background: var(--amber);
   flex: none;
 }
 
 .status-chip--on .status-dot {
-  background: #6fdc8c;
+  background: var(--green);
 }
 
 .status-chip--error {
-  background: #3a1d17;
-  border-color: #a3513f;
-  color: #ffb3a1;
+  background: var(--red-soft);
+  border-color: var(--red);
+  color: var(--red-ink);
 }
 
 .status-chip--error .status-dot {
-  background: #ff8a73;
+  background: var(--red);
 }
 
 button.status-chip--error:hover {
-  border-color: #ff8a73;
-  color: #ffd2c7;
+  border-color: var(--red);
+  color: var(--red-ink);
 }
 </style>

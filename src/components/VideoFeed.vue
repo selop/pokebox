@@ -16,8 +16,8 @@ defineExpose({ videoEl })
   left: 16px;
   width: 160px;
   height: 120px;
-  border-radius: 10px;
-  border: 1px solid #3ddbc0;
+  border-radius: var(--r-control);
+  border: var(--line);
   z-index: 100;
   object-fit: cover;
   transform: scaleX(-1);

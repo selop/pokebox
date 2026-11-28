@@ -201,17 +201,13 @@ function onClose() {
   max-width: min(720px, 100%);
   pointer-events: auto;
   padding: 16px 20px;
-  border-radius: 16px;
-  background: #1c1a18;
-  border: 1px solid #3a362f;
-  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
-  color: #f3efe8;
+  border-radius: var(--r-panel);
+  background: var(--paper);
+  border: var(--line);
+  box-shadow: var(--lift);
+  color: var(--ink);
   font-family:
-    Inter,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
+    var(--font);
 }
 
 .prompt-body {
@@ -230,22 +226,21 @@ function onClose() {
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  background: #12332d;
-  color: #3ddbc0;
+  background: var(--pika-soft);
+  color: var(--ink);
 }
 
 .prompt-text h2 {
   margin: 0 0 4px;
   font:
-    700 18px 'Syne',
-    sans-serif;
+    800 18px var(--font);
 }
 
 .prompt-text p {
   margin: 0;
   font-size: 14px;
   line-height: 1.45;
-  color: #b8b2a7;
+  color: var(--ink-soft);
 }
 
 .prompt-actions {
@@ -257,21 +252,23 @@ function onClose() {
 .dismiss-btn {
   height: 44px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--r-control);
   font-family: inherit;
   font-size: 14px;
   cursor: pointer;
 }
 
 .start-btn {
+  border: var(--line);
+  box-shadow: 0 2px 0 var(--ink);
   padding: 0 18px;
-  background: #3ddbc0;
-  color: #06231d;
+  background: var(--pika);
+  color: var(--ink);
   font-weight: 600;
 }
 
 .start-btn:hover:not(:disabled) {
-  background: #5fe4cd;
+  background: var(--pika-bright);
 }
 
 .start-btn:disabled {
@@ -280,28 +277,28 @@ function onClose() {
 }
 
 .instructions--error {
-  border-color: #a3513f;
+  border-color: var(--red);
 }
 
 .instructions--error .prompt-icon {
-  background: #3a1d17;
-  color: #ffb3a1;
+  background: var(--red-soft);
+  color: var(--red-ink);
 }
 
 .dismiss-btn {
   padding: 0 14px;
   background: transparent;
-  color: #f3efe8;
+  color: var(--ink);
   font-weight: 500;
 }
 
 .dismiss-btn:hover {
-  background: #2a2723;
+  background: var(--well-hover);
 }
 
 .start-btn:focus-visible,
 .dismiss-btn:focus-visible {
-  outline: 2px solid #3ddbc0;
+  outline: var(--focus);
   outline-offset: 2px;
 }
 

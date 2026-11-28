@@ -134,10 +134,12 @@ const setLabel = computed(
 .wordmark {
   margin-right: 10px;
   font:
-    700 22px 'Syne',
-    sans-serif;
-  color: #f3efe8;
-  text-shadow: 0 1px 3px #000;
+    800 22px var(--font);
+  /* Sticker lettering: paper fill with the same ink outline as the panels */
+  color: var(--paper);
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 var(--ink);
 }
 
 .tb-btn {
@@ -147,16 +149,13 @@ const setLabel = computed(
   gap: 8px;
   height: 44px;
   padding: 0 14px;
-  border-radius: 10px;
-  background: #1c1a18;
-  border: 1px solid #3a362f;
-  color: #f3efe8;
+  border-radius: var(--r-control);
+  background: var(--paper);
+  border: var(--line);
+  box-shadow: var(--lift);
+  color: var(--ink);
   font:
-    500 14px Inter,
-    system-ui,
-    -apple-system,
-    'Segoe UI',
-    sans-serif;
+    500 14px var(--font);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -167,17 +166,23 @@ const setLabel = computed(
 }
 
 .tb-btn:hover {
-  border-color: #5a544a;
+  background: var(--well);
+}
+
+/* The button presses down onto its shadow */
+.tb-btn:active {
+  translate: 0 2px;
+  box-shadow: 0 1px 0 var(--ink);
 }
 
 .tb-btn--on {
-  background: #12332d;
-  border-color: #3ddbc0;
-  color: #3ddbc0;
+  background: var(--pika);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
 .tb-btn:focus-visible {
-  outline: 2px solid #3ddbc0;
+  outline: var(--focus);
   outline-offset: 2px;
 }
 
@@ -191,7 +196,7 @@ const setLabel = computed(
 }
 
 .set-btn-prefix {
-  color: #b8b2a7;
+  color: var(--ink-soft);
   font-weight: 400;
 }
 

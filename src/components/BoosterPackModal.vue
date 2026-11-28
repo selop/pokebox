@@ -176,7 +176,8 @@ async function selectSet(setId: string, event: MouseEvent) {
   position: fixed;
   inset: 0;
   z-index: 150;
-  background: rgba(0, 0, 0, 0.85);
+  /* A bright stage for the packs; their golden glow needs a saturated ground */
+  background: radial-gradient(circle at 50% 35%, #5aa2f0 0%, #2a66c8 55%, #1b3f96 100%);
   backdrop-filter: blur(12px);
   outline: none;
   display: flex;
@@ -195,10 +196,11 @@ async function selectSet(setId: string, event: MouseEvent) {
   width: 44px;
   height: 44px;
   padding: 0;
-  border-radius: 10px;
-  background: #1c1a18;
-  border: 1px solid #3a362f;
-  color: #f3efe8;
+  border-radius: var(--r-control);
+  background: var(--paper);
+  border: var(--line);
+  box-shadow: var(--lift);
+  color: var(--ink);
   cursor: pointer;
 }
 
@@ -211,12 +213,12 @@ async function selectSet(setId: string, event: MouseEvent) {
 
 .close-btn:focus-visible,
 .booster-pack:focus-visible {
-  outline: 2px solid #3ddbc0;
+  outline: var(--focus);
   outline-offset: 4px;
 }
 
 .close-btn:hover {
-  border-color: #5a544a;
+  border-color: var(--blue);
 }
 
 .booster-grid {
@@ -250,7 +252,7 @@ async function selectSet(setId: string, event: MouseEvent) {
   display: block;
   object-fit: contain;
   pointer-events: none;
-  border-radius: 8px;
+  border-radius: var(--r-inner);
   transition:
     filter 0.25s ease,
     box-shadow 0.25s ease;
@@ -274,20 +276,15 @@ async function selectSet(setId: string, event: MouseEvent) {
 
 .pack-name {
   margin-top: 10px;
-  font:
-    600 15px Inter,
-    system-ui,
-    sans-serif;
-  color: #f3efe8;
+  font: 700 15px var(--font);
+  color: #fff;
 }
 
 .pack-badge {
   margin-top: 2px;
   font:
-    500 13px Inter,
-    system-ui,
-    sans-serif;
-  color: #3ddbc0;
+    500 13px var(--font);
+  color: var(--pika);
 }
 
 /* ── Pack opening animation phases ── */
@@ -403,10 +400,8 @@ async function selectSet(setId: string, event: MouseEvent) {
   transform: translateX(-50%);
   z-index: 160;
   font:
-    500 14px Inter,
-    system-ui,
-    sans-serif;
-  color: #f3efe8;
+    500 14px var(--font);
+  color: #fff;
   animation: pulse-text 1s ease-in-out infinite;
 }
 
