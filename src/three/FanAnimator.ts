@@ -423,7 +423,8 @@ export class FanAnimator {
         mat.uniforms['uProgress']!.value = progress
       }
       if (progress >= 1.0) {
-        this.cardSceneBuilder.upgradeFanCardShader(mesh)
+        // Holds on the plain card until its mask and etch foil have arrived
+        if (!this.cardSceneBuilder.upgradeFanCardShader(mesh)) continue
         // Start holo blend-in: zero-out holo intensity so it matches the plain card
         // the activation shader was showing, then animate it up.
         const newMat = mesh.material as ShaderMaterial

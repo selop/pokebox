@@ -206,14 +206,15 @@ export class CardSceneBuilder {
    * Upgrade a fan card mesh to full ShaderMaterial (called once on first hover).
    * Replaces the MeshBasicMaterial in-place without a full scene rebuild.
    */
-  upgradeFanCardShader(mesh: Mesh): void {
-    if (mesh.userData.hasShaderMaterial) return
+  upgradeFanCardShader(mesh: Mesh): boolean {
+    if (mesh.userData.hasShaderMaterial) return true
     const loader = this.cardLoader()
-    if (!loader) return
+    if (!loader) return false
 
     const id = mesh.userData.cardId as string
     const tex = loader.get(id)
-    if (!tex) return
+    // The mask and etch foil load after the front; not ready yet means try again later
+    if (!tex || tex.frontOnly) return false
 
     const dims = this.store.dimensions
     const effectiveShader = this.getEffectiveShader(id)
@@ -253,5 +254,6 @@ export class CardSceneBuilder {
 
     // Dispose the temp mesh geometry (we keep our own)
     tempMesh.geometry.dispose()
+    return true
   }
 }

@@ -20,7 +20,7 @@ export function cardName(card: { label: string }): string {
 export const CARD_CATALOG = shallowRef<CardCatalogEntry[]>([])
 
 /** Cache fetched JSON per set to avoid re-fetching. */
-const jsonCache = new Map<string, SetCardJson[]>()
+const jsonCache = new Map<string, Promise<SetCardJson[]>>()
 
 export function mapHoloType(
   designation: string,
@@ -105,12 +105,16 @@ export async function loadSetCatalog(setId: string): Promise<CardCatalogEntry[]>
   if (!setDef) throw new Error(`Unknown set: ${setId}`)
 
   // Fetch JSON (cached)
-  let allCards = jsonCache.get(setId)
-  if (!allCards) {
-    const resp = await fetch(assetUrl(setDef.jsonFile))
-    allCards = (await resp.json()) as SetCardJson[]
-    jsonCache.set(setId, allCards)
+  // The promise is cached, not the result, so callers that ask while the
+  // download is still running share it instead of fetching the file again
+  let request = jsonCache.get(setId)
+  if (!request) {
+    request = fetch(assetUrl(setDef.jsonFile)).then((resp) => resp.json() as Promise<SetCardJson[]>)
+    jsonCache.set(setId, request)
+    // A failed download is not remembered, so the next call tries again
+    request.catch(() => jsonCache.delete(setId))
   }
+  const allCards = await request
 
   // Only consider entries that have a foil attribute (skip non-holo variants)
   const foilCards = allCards.filter((c) => !!c.foil)

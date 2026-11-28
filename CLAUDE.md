@@ -106,7 +106,7 @@ Cards are assigned a `holoType` automatically by `mapHoloType()` in `cardCatalog
 The card catalog is **JSON-driven and supports multiple sets**. Card sets are defined in `SET_REGISTRY` (`src/data/cardCatalog.ts`) and their metadata is fetched at runtime from JSON files under `public/<setId>/`.
 
 - `CARD_CATALOG` is a `shallowRef<CardCatalogEntry[]>` that updates reactively when switching sets
-- `loadSetCatalog(setId)` fetches the set's JSON, filters to foil-only entries, picks the best foil variant per card number (priority: RAINBOW > non-FLAT_SILVER > FLAT_SILVER), and builds texture paths
+- `loadSetCatalog(setId)` fetches the set's JSON (the request promise is cached, so concurrent callers share one download; set JSONs are 0.8–1 MB each and are only fetched when a set, the carousel or the all-set search needs them), filters to foil-only entries, picks the best foil variant per card number (priority: RAINBOW > non-FLAT_SILVER > FLAT_SILVER), and builds texture paths
 - File variant prefixes (e.g., `ph`, `std`, `mph`, `ph2`) are extracted from the JSON `longFormID` field by a set-code-agnostic regex in `extractPrefix()`
 
 Each `CardCatalogEntry` defines texture paths and shader type (relative to `public/`):
@@ -116,7 +116,7 @@ Each `CardCatalogEntry` defines texture paths and shader type (relative to `publ
 - `foil` — grayscale etched foil texture (empty string = no etch; `<setId>/etch-foils/<setId>_{NNN}_{prefix}.etch_up.webp`)
 - `holoType` — which holo shader to use (see shader selection logic above)
 
-`useCardLoader` loads all non-empty textures in parallel with error callbacks for graceful fallback on missing files. `buildCardMesh` uses `ShaderMaterial` when any effect texture is present (selecting the appropriate fragment shader based on `holoType`), otherwise falls back to `MeshBasicMaterial`. The texture cache is cleared when switching sets to free GPU memory.
+`useCardLoader` loads all non-empty textures in parallel with error callbacks for graceful fallback on missing files. In fan mode loading is staged (`useThreeScene.loadForDisplay`): `loadFronts()` brings in the fronts so the hand can appear, then `loadCards()` adds masks and etch foils in the background; entries are marked `frontOnly` meanwhile and `upgradeFanCardShader()` returns `false` until they are complete, so the activation holds on the plain card. `clearCache()` bumps a generation counter so loads that finish after a set switch are dropped. `buildCardMesh` uses `ShaderMaterial` when any effect texture is present (selecting the appropriate fragment shader based on `holoType`), otherwise falls back to `MeshBasicMaterial`. The texture cache is cleared when switching sets to free GPU memory.
 
 See `docs/CARD-SETS.md` for detailed documentation on the set system, JSON format, and how to add new sets.
 
@@ -218,6 +218,7 @@ The app is containerized with Docker (`Dockerfile` + `docker-compose.yml`):
 - Card assets live under `public/<setId>/{fronts,holo-masks,etch-foils}/` (one directory per set)
 - Seeded PRNG (`mulberry32`) for reproducible procedural layouts
 - MediaPipe is dynamically imported to avoid bundling the full library
+- The OpenTelemetry SDK (`src/telemetrySdk.ts`) is its own chunk, imported by `src/telemetry.ts` only when `VITE_OTEL_COLLECTOR_URL` is set; `tracer` works before it arrives (spans are no-ops until the provider registers)
 - Mobile detection (`store.isMobile`) is evaluated once in the Pinia store; on mobile, `cardDisplayMode` defaults to `'single'` and the dock's view switch offers Stack / Single
 - Card display modes: `single` (one card), `fan` (7-card hand), `stack` (5-card swipeable pile for mobile), `carousel` (cover-flow hero showcase across multiple sets)
 - Hero carousel uses compound IDs (`setId:cardId`) and `loadHeroCatalog()` to resolve cards across different sets; compound-keyed textures are protected from `clearCache()` on set switch

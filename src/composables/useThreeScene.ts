@@ -37,8 +37,6 @@ import { CardSceneBuilder } from '@/three/CardSceneBuilder'
 import { FanAnimator } from '@/three/FanAnimator'
 import { StackAnimator } from '@/three/StackAnimator'
 import { updateShaderUniforms } from '@/three/ShaderUniformUpdater'
-import { HERO_SHOWCASE } from '@/data/heroShowcase'
-import { loadSetCatalog } from '@/data/cardCatalog'
 import { useCardLoader } from './useCardLoader'
 import { useUniformWatchers } from './useUniformWatchers'
 import { useSceneTimers } from './useSceneTimers'
@@ -374,10 +372,6 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     // which triggers the displayCardIds watcher to load textures and rebuild.
     store.switchSet(store.currentSetId)
 
-    // Preload hero set JSONs (fire-and-forget) so cross-set transitions only need texture loads
-    const heroSetIds = [...new Set(HERO_SHOWCASE.map((h) => h.setId))]
-    for (const setId of heroSetIds) loadSetCatalog(setId).catch(() => {})
-
     // Also build immediately (without card textures if not ready yet)
     rebuildScene()
 
@@ -385,7 +379,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     // displayCardIds watcher never fires. Load textures explicitly to restore cards.
     const ids = store.displayCardIds
     if (ids.length > 0) {
-      cardLoader.loadCards(ids).then(() => rebuildScene())
+      loadForDisplay(ids).then(() => rebuildScene())
     }
 
     // Start render loop
@@ -400,6 +394,20 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     renderer.domElement.addEventListener('click', onCarouselClick)
     renderer.domElement.addEventListener('click', onSceneClick)
     renderer.domElement.addEventListener('touchstart', onFanTouchStart)
+  }
+
+  /**
+   * Load what the current view needs before it can show `ids`. The fan only
+   * needs the fronts to appear; the masks and etch foils (two thirds of the
+   * bytes) follow in the background and each card's holo shader waits for them.
+   */
+  function loadForDisplay(ids: string[]): Promise<void> {
+    const loader = cardLoader
+    if (!loader) return Promise.resolve()
+    if (store.cardDisplayMode !== 'fan') return loader.loadCards(ids)
+    return loader.loadFronts(ids).then(() => {
+      void loader.loadCards(ids)
+    })
   }
 
   function rebuildScene() {
@@ -922,7 +930,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
         const entries = store.carouselHeroCatalog.filter((e) => ids.includes(e.id))
         cardLoader.loadHeroCards(entries).then(() => rebuildCardsOnly())
       } else {
-        cardLoader.loadCards(ids).then(() => {
+        loadForDisplay(ids).then(() => {
           rebuildCardsOnly()
         })
       }
@@ -943,7 +951,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
 
         // If textures are already loaded, trigger rebuild immediately
         if (cardLoader && store.displayCardIds.length > 0) {
-          cardLoader.loadCards(store.displayCardIds).then(() => {
+          loadForDisplay(store.displayCardIds).then(() => {
             rebuildCardsOnly()
           })
         }

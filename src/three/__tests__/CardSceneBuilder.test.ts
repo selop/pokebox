@@ -1,5 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { DataTexture, RGBAFormat, Scene, UnsignedByteType } from 'three'
+import {
+  DataTexture,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  RGBAFormat,
+  Scene,
+  ShaderMaterial,
+  UnsignedByteType,
+} from 'three'
 import { CardSceneBuilder } from '../CardSceneBuilder'
 import { CARD_CATALOG } from '@/data/cardCatalog'
 import { DEFAULT_CONFIG, DEFAULT_CARD } from '@/data/defaults'
@@ -59,7 +68,14 @@ function makeStore(overrides: Partial<{
   } as unknown as MockStore
 }
 
-function makeLoader(cards: Record<string, { card: ReturnType<typeof makeTex>; mask: ReturnType<typeof makeTex> | null; foil: ReturnType<typeof makeTex> | null }>): MockLoader {
+type CardTexturesLike = {
+  card: ReturnType<typeof makeTex>
+  mask: ReturnType<typeof makeTex> | null
+  foil: ReturnType<typeof makeTex> | null
+  frontOnly?: boolean
+}
+
+function makeLoader(cards: Record<string, CardTexturesLike>): MockLoader {
   return {
     get: vi.fn((id: string) => cards[id] ?? null),
     getIriTextures: vi.fn(() => ({ iri7: makeTex(), iri8: makeTex(), iri9: makeTex() })),
@@ -199,6 +215,30 @@ describe('CardSceneBuilder', () => {
       expect(meshes[0]!.position.x).toBeCloseTo(0)
       expect(meshes[0]!.position.y).toBeCloseTo(0)
       expect(meshes[0]!.position.z).toBeCloseTo(0)
+    })
+  })
+
+  // -----------------------------------------------------------------------
+  // Fan: the holo shader waits for the mask and etch foil
+  // -----------------------------------------------------------------------
+  describe('upgradeFanCardShader', () => {
+    it('holds off while only the front is loaded, then upgrades once the rest is in', () => {
+      CARD_CATALOG.value = [makeCatalogEntry('card-1')]
+      const textures: Record<string, CardTexturesLike> = {
+        'card-1': { card: makeTex(), mask: null, foil: null, frontOnly: true },
+      }
+      const loader = makeLoader(textures)
+      const store = makeStore({ cardDisplayMode: 'fan', displayCardIds: ['card-1'] })
+      const builder = new CardSceneBuilder(store, () => loader)
+      const mesh = new Mesh(new PlaneGeometry(1, 1), new MeshBasicMaterial())
+      mesh.userData.cardId = 'card-1'
+
+      expect(builder.upgradeFanCardShader(mesh)).toBe(false)
+      expect(mesh.material).toBeInstanceOf(MeshBasicMaterial)
+
+      textures['card-1'] = { card: textures['card-1']!.card, mask: makeTex(), foil: null }
+      expect(builder.upgradeFanCardShader(mesh)).toBe(true)
+      expect(mesh.material).toBeInstanceOf(ShaderMaterial)
     })
   })
 
