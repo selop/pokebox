@@ -135,7 +135,7 @@ Fields:
 | Field | Description |
 |-------|-------------|
 | `id` | Directory name under `public/`, used in all texture paths |
-| `label` | Display name shown in the toolbar dropdown |
+| `label` | Set name shown on the toolbar's set button, in the card caption and in search results |
 | `jsonFile` | Path to JSON metadata file, relative to `public/` |
 
 ### 3. Handle Prefix Mapping (if needed)

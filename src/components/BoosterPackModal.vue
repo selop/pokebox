@@ -30,12 +30,15 @@ function delay(ms: number) {
 
 function onKeydown(e: KeyboardEvent) {
   if (e.key === 'Escape' && store.showBoosterModal) {
+    // The modal is on top: it takes Esc before the prompt card or the scene see it
+    e.stopImmediatePropagation()
     close()
   }
 }
 
-onMounted(() => window.addEventListener('keydown', onKeydown))
-onUnmounted(() => window.removeEventListener('keydown', onKeydown))
+// Capture phase, so this runs ahead of the other window-level key handlers
+onMounted(() => window.addEventListener('keydown', onKeydown, true))
+onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 
 function close() {
   // Block closing during animation

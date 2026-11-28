@@ -53,9 +53,10 @@ test.describe('Merry-go-round carousel', () => {
   test.use({ viewport: { width: 1280, height: 800 } })
 
   test.beforeEach(async ({ page }) => {
-    // Navigate without URL params → triggers hero showcase / carousel mode
     await page.goto('/')
     await expect(page.locator('#canvas-container')).toBeVisible()
+    // Desktop starts in fan view; the carousel is one click away in the dock
+    await page.locator('.view-btn:has-text("Carousel")').click()
     // Wait for carousel meshes to load
     await waitForCarouselMeshes(page)
   })

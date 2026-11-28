@@ -191,17 +191,65 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     }
 
     const hit = fanRaycast(e.clientX, e.clientY)
-    if (hit == null) return
+    if (hit != null) inspectFanCard(hit)
+  }
 
-    const mesh = cardMeshes.value.find((m) => m.userData.fanIndex === hit)
+  /** Zoom a fan card to the centre. Returns the mesh, or undefined if there is none. */
+  function inspectFanCard(fanIndex: number) {
+    const mesh = cardMeshes.value.find((m) => m.userData.fanIndex === fanIndex)
     if (!mesh) return
-
     // Ensure card is activated before zoom
     startCardActivation(mesh)
-
-    // Start the zoom transition
-    fanAnimator.startZoom(mesh, hit)
+    fanAnimator.startZoom(mesh, fanIndex)
   }
+
+  /**
+   * Previous (-1) or next (1) card in whatever view is showing. In the fan it
+   * moves the highlight along the hand, or swaps the inspected card.
+   */
+  function stepCard(dir: number) {
+    if (store.sceneMode !== 'cards') return
+    const meshes = cardMeshes.value
+    switch (store.cardDisplayMode) {
+      case 'carousel':
+        store.advanceCarousel(dir)
+        sceneTimers.resetCarouselTimer()
+        break
+      case 'fan': {
+        const n = meshes.length
+        if (n === 0 || isFanIntroPlaying() || fanAnimator.isZooming) return
+        const zoomed = fanAnimator.zoomedFanIndex
+        const from = zoomed ?? store.hoveredFanCard
+        const next = from === null ? (dir > 0 ? 0 : n - 1) : (from + dir + n) % n
+        if (zoomed !== null) {
+          // The two transitions run side by side: one card returns, the next comes forward
+          fanAnimator.startReturnToFan(meshes)
+          inspectFanCard(next)
+        } else {
+          lastHoveredFanIndex = next
+          store.setHoveredFanCard(next)
+          const mesh = meshes.find((m) => m.userData.fanIndex === next)
+          if (mesh) startCardActivation(mesh)
+        }
+        break
+      }
+      case 'stack':
+        if (stackAnimator.isIntroPlaying(meshes) || stackAnimator.isSwiping) return
+        stackAnimator.swipe(meshes, dir)
+        break
+      default:
+        cardNavigator.navigate(dir)
+        store.isSlideshowActive = false
+        store.stopHeroShowcase()
+    }
+  }
+
+  /** Send the inspected fan card back to the hand. */
+  function closeInspect() {
+    if (store.cardDisplayMode !== 'fan' || fanAnimator.isZooming) return
+    fanAnimator.startReturnToFan(cardMeshes.value)
+  }
+  store.registerSceneActions({ stepCard, closeInspect })
 
   function onCarouselClick(e: MouseEvent) {
     if (store.cardDisplayMode !== 'carousel' || !camera) return
@@ -564,8 +612,9 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     if (store.cardDisplayMode === 'fan') {
       const zoomed = fanAnimator.zoomedFanIndex
       const unzooming = fanAnimator.isUnzooming
-      // Zoom-in completed (zoomedFanIndex just went from null → non-null)
-      if (prevZoomedFanIndex === null && zoomed !== null) {
+      // Zoom-in completed (a card just arrived at the centre, from the fan or
+      // in place of the previously inspected card)
+      if (zoomed !== null && zoomed !== prevZoomedFanIndex) {
         fanDofRamp = { startTime: time, duration: 1.0, from: fanDofMaxBlur, to: store.config.dof.maxBlur }
       }
       // Unzoom started (transition just began — DOF fades during the spin-back)
@@ -754,35 +803,38 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   }
 
   function onKeydown(e: KeyboardEvent) {
-    if ((e.target as HTMLElement).tagName === 'INPUT') return
-    if (store.sceneMode !== 'cards') return
-    // Carousel mode: N/B rotate the carousel
-    if (store.cardDisplayMode === 'carousel') {
-      if (e.key === 'n') {
-        store.advanceCarousel(1)
-        sceneTimers.resetCarouselTimer()
-      } else if (e.key === 'b') {
-        store.advanceCarousel(-1)
-        sceneTimers.resetCarouselTimer()
-      }
-      return
-    }
-    // Fan mode: if zoomed, N/B returns to fan; otherwise shuffles to a new hand
-    if (store.cardDisplayMode === 'fan') {
-      if (e.key === 'n' || e.key === 'b') {
-        if (fanAnimator.zoomedFanIndex !== null) {
-          fanAnimator.startReturnToFan(cardMeshes.value)
-        } else {
-          store.randomizeSeed()
+    // Leave typing and focused controls alone (Space and Enter press buttons)
+    const tag = (e.target as HTMLElement).tagName
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
+    if (store.sceneMode !== 'cards' || e.metaKey || e.ctrlKey || e.altKey) return
+    const mode = store.cardDisplayMode
+    switch (e.key) {
+      case 'ArrowRight':
+      case 'n':
+        stepCard(1)
+        break
+      case 'ArrowLeft':
+      case 'b':
+        stepCard(-1)
+        break
+      case 'Escape':
+        closeInspect()
+        break
+      case 'Enter':
+        if (tag === 'BUTTON' || mode !== 'fan' || store.hoveredFanCard === null) return
+        if (fanAnimator.zoomedFanIndex === null && !fanAnimator.isZooming && !isFanIntroPlaying()) {
+          inspectFanCard(store.hoveredFanCard)
         }
-      }
-      return
-    }
-    if (cardNavigator.handleKeydown(e)) {
-      store.isSlideshowActive = false
-      store.stopHeroShowcase()
-    } else {
-      mergeAnimator.handleKeydown(e, cardMeshes.value.length)
+        break
+      case ' ':
+        if (tag === 'BUTTON') return
+        if (mode === 'single') store.toggleSlideshow()
+        else if (mode === 'carousel') store.isCarouselPaused = !store.isCarouselPaused
+        else return
+        e.preventDefault()
+        break
+      default:
+        mergeAnimator.handleKeydown(e, cardMeshes.value.length)
     }
   }
 

@@ -71,10 +71,13 @@ export const useAppStore = defineStore('app', () => {
 
   // --- Fan state ---
   const hoveredFanCard = ref<number | null>(null)
+  /** Fan card being inspected (zooming in or held at centre); written by FanAnimator. */
+  const inspectedCardId = ref<string | null>(null)
 
   // --- Carousel state ---
   const carouselHeroCatalog = shallowRef<HeroCardEntry[]>([])
   const carouselIndex = ref(0)
+  const isCarouselPaused = ref(false)
 
   /** All hero card IDs — used as displayCardIds so cards are built once, not rebuilt on each advance. */
   const carouselAllIds = computed(() => carouselHeroCatalog.value.map((e) => e.id))
@@ -297,6 +300,19 @@ export const useAppStore = defineStore('app', () => {
     currentCardId.value = catalog.length > 0 ? catalog[0]!.id : STARTUP_CARD_ID
   }
 
+  /** Card stepping and inspect-close live in the scene (animations) — set by useThreeScene. */
+  let sceneActions: { stepCard: (dir: number) => void; closeInspect: () => void } | null = null
+  function registerSceneActions(actions: NonNullable<typeof sceneActions>) {
+    sceneActions = actions
+  }
+  /** Previous (-1) or next (1) card, whatever the view. */
+  function stepCard(dir: number) {
+    sceneActions?.stepCard(dir)
+  }
+  function closeInspect() {
+    sceneActions?.closeInspect()
+  }
+
   /** Callback for clearing card texture cache — set by useCardLoader. */
   let clearCacheFn: (() => void) | null = null
   function registerCacheClear(fn: () => void) {
@@ -424,19 +440,21 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
+  /** Show one card from any set in single view (search result, carousel click). */
+  async function goToCard(setId: string, cardId: string) {
+    stopHeroShowcase()
+    await switchSet(setId)
+    currentCardId.value = cardId
+    cardDisplayMode.value = 'single'
+  }
+
   /** Click a carousel card → load its set, navigate to it, enter single mode. */
   async function selectCarouselCard(compoundId: string) {
     const sep = compoundId.indexOf(':')
     if (sep < 0) return
-    const setId = compoundId.slice(0, sep)
-    const originalCardId = compoundId.slice(sep + 1)
-    stopHeroShowcase()
-    await switchSet(setId)
-    currentCardId.value = originalCardId
-    cardDisplayMode.value = 'single'
+    await goToCard(compoundId.slice(0, sep), compoundId.slice(sep + 1))
   }
 
-  /** Build a shareable URL for the current card/set. */
   // --- Persistence & address bar ---
   let persistenceEnabled = false
   let saveTimer: ReturnType<typeof setTimeout> | null = null
@@ -524,10 +542,13 @@ export const useAppStore = defineStore('app', () => {
     window.addEventListener('pagehide', saveNow)
   }
 
+  /** Build a shareable URL for the card in front (the centre card in carousel). */
   function shareUrl() {
+    const hero =
+      cardDisplayMode.value === 'carousel' ? carouselHeroCatalog.value[carouselIndex.value] : null
     const url = new URL(window.location.origin + window.location.pathname)
-    url.searchParams.set('set', currentSetId.value)
-    url.searchParams.set('card', currentCardId.value)
+    url.searchParams.set('set', hero?.setId ?? currentSetId.value)
+    url.searchParams.set('card', hero?.originalCardId ?? currentCardId.value)
     return url.toString()
   }
 
@@ -542,10 +563,12 @@ export const useAppStore = defineStore('app', () => {
     currentCardId,
     cardDisplayMode,
     hoveredFanCard,
+    inspectedCardId,
     fanCardIds,
     stackCardIds,
     carouselHeroCatalog,
     carouselIndex,
+    isCarouselPaused,
     carouselAllIds,
     advanceCarousel,
     sceneSeed,
@@ -581,6 +604,10 @@ export const useAppStore = defineStore('app', () => {
     updateViewport,
     resetDefaults,
     registerCacheClear,
+    registerSceneActions,
+    stepCard,
+    closeInspect,
+    goToCard,
     switchSet,
     openPack,
     packCssAnimDone,

@@ -1,70 +1,40 @@
 import { test, expect } from '@playwright/test'
 
-test.use({ viewport: { width: 375, height: 812 } })
+const cardParam = (url: URL) => url.searchParams.get('card')
 
-test.describe('Mobile card navigation', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/')
-    await expect(page.locator('#canvas-container')).toBeVisible()
-    await page.keyboard.press('Escape')
+for (const [name, viewport] of [
+  ['phone-sized', { width: 375, height: 812 }],
+  ['desktop', { width: 1280, height: 800 }],
+] as const) {
+  test.describe(`Dock card navigation (${name})`, () => {
+    test.use({ viewport })
+
+    test.beforeEach(async ({ page }) => {
+      await page.goto('/?set=sv3-5_en&card=001')
+      await expect(page.locator('#canvas-container')).toBeVisible()
+      await page.locator('.instructions .dismiss-btn').click()
+      await page.locator('.view-btn:has-text("Single")').click()
+    })
+
+    test('previous and next are always there', async ({ page }) => {
+      await expect(page.locator('button[aria-label="Previous card"]')).toBeVisible()
+      await expect(page.locator('button[aria-label="Next card"]')).toBeVisible()
+    })
+
+    test('next advances and previous comes back', async ({ page }) => {
+      await page.locator('button[aria-label="Next card"]').click()
+      await expect.poll(() => cardParam(new URL(page.url()))).not.toBe('001')
+
+      await page.locator('button[aria-label="Previous card"]').click()
+      await expect.poll(() => cardParam(new URL(page.url()))).toBe('001')
+    })
+
+    test('previous from the first card wraps to the last', async ({ page }) => {
+      await page.locator('button[aria-label="Previous card"]').click()
+      await expect.poll(() => cardParam(new URL(page.url()))).not.toBe('001')
+
+      await page.locator('button[aria-label="Next card"]').click()
+      await expect.poll(() => cardParam(new URL(page.url()))).toBe('001')
+    })
   })
-
-  test('nav buttons are visible on mobile', async ({ page }) => {
-    const prevBtn = page.locator('button[aria-label="Previous card"]')
-    const nextBtn = page.locator('button[aria-label="Next card"]')
-    await expect(prevBtn).toBeVisible()
-    await expect(nextBtn).toBeVisible()
-  })
-
-  test('next button advances to next card', async ({ page }) => {
-    const cardSelect = page.locator('.toolbar-select').nth(1)
-    const initialCard = await cardSelect.inputValue()
-
-    await page.locator('button[aria-label="Next card"]').click()
-
-    const newCard = cardSelect
-    await expect(newCard).not.toHaveValue(initialCard)
-  })
-
-  test('prev button goes to previous card', async ({ page }) => {
-    // Navigate forward first so we have a known state
-    const nextBtn = page.locator('button[aria-label="Next card"]')
-    await nextBtn.click()
-
-    const cardSelect = page.locator('.toolbar-select').nth(1)
-    const afterNext = await cardSelect.inputValue()
-
-    await page.locator('button[aria-label="Previous card"]').click()
-
-    const afterPrev = cardSelect
-    await expect(afterPrev).not.toHaveValue(afterNext)
-  })
-
-  test('prev from first card wraps to last', async ({ page }) => {
-    // Get the first card ID
-    const cardSelect = page.locator('.toolbar-select').nth(1)
-    const firstOption = await cardSelect.locator('option').first().getAttribute('value')
-    const lastOption = await cardSelect.locator('option').last().getAttribute('value')
-
-    // Ensure we're on the first card
-    await cardSelect.selectOption(firstOption!)
-    await expect(cardSelect).toHaveValue(firstOption!)
-
-    // Navigate backward — should wrap to last
-    await page.locator('button[aria-label="Previous card"]').click()
-    await expect(cardSelect).toHaveValue(lastOption!)
-  })
-})
-
-test.describe('Desktop hides mobile nav', () => {
-  test.use({ viewport: { width: 1280, height: 800 } })
-
-  test('nav buttons are hidden on desktop', async ({ page }) => {
-    await page.goto('/')
-    await expect(page.locator('#canvas-container')).toBeVisible()
-    await page.keyboard.press('Escape')
-
-    const prevBtn = page.locator('button[aria-label="Previous card"]')
-    await expect(prevBtn).toBeHidden()
-  })
-})
+}

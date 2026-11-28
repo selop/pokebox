@@ -74,7 +74,8 @@ const dismissLabel = computed(() => {
 })
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && store.showInstructions) {
+  // While a fan card is inspected, Esc closes that first
+  if (e.key === 'Escape' && store.showInstructions && !store.inspectedCardId) {
     onClose()
   }
 }
@@ -190,15 +191,15 @@ function onClose() {
 </template>
 
 <style scoped>
+/* Sits in App's bottom stack, centred above the dock */
 .instructions {
-  position: fixed;
-  left: 20px;
-  bottom: 20px;
-  z-index: 70;
   display: flex;
-  flex-direction: column;
-  gap: 14px;
-  width: min(420px, calc(100vw - 40px));
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 16px;
+  box-sizing: border-box;
+  max-width: min(720px, 100%);
+  pointer-events: auto;
   padding: 16px 20px;
   border-radius: 16px;
   background: #1c1a18;
@@ -214,9 +215,11 @@ function onClose() {
 }
 
 .prompt-body {
+  flex: 1 1 320px;
+  min-width: 0;
   display: flex;
-  align-items: flex-start;
-  gap: 14px;
+  align-items: center;
+  gap: 16px;
 }
 
 .prompt-icon {
@@ -324,11 +327,17 @@ function onClose() {
 
 @media (max-width: 768px) {
   .instructions {
-    left: 12px;
-    right: 12px;
-    bottom: calc(150px + env(safe-area-inset-bottom));
-    width: auto;
+    width: 100%;
     padding: 16px;
+  }
+
+  .prompt-body {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .prompt-actions {
+    flex: 1 1 100%;
   }
 
   .prompt-text h2 {

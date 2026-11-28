@@ -36,15 +36,17 @@ export function useSceneTimers(
     { flush: 'sync' },
   )
 
+  function advanceUnlessPaused() {
+    if (!store.isCarouselPaused) store.advanceCarousel(1)
+  }
+
   function resetCarouselTimer() {
     if (carouselInterval) {
       clearInterval(carouselInterval)
       carouselInterval = null
     }
     if (store.cardDisplayMode === 'carousel') {
-      carouselInterval = setInterval(() => {
-        store.advanceCarousel(1)
-      }, 5500)
+      carouselInterval = setInterval(advanceUnlessPaused, 5500)
     }
   }
 
@@ -79,9 +81,7 @@ export function useSceneTimers(
           const catalog = await loadHeroCatalog()
           store.carouselHeroCatalog = catalog
         }
-        carouselInterval = setInterval(() => {
-          store.advanceCarousel(1)
-        }, 5500)
+        carouselInterval = setInterval(advanceUnlessPaused, 5500)
       }
     },
   )

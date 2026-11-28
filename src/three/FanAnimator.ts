@@ -134,6 +134,7 @@ export class FanAnimator {
     this.introFinishedTime = null
     this.userHasHovered = false
     this.autoRevealCount = 0
+    this.store.inspectedCardId = null
   }
 
   /** Compute the zoomed card's center target position and scale. */
@@ -365,7 +366,8 @@ export class FanAnimator {
       }
 
       if (rawT >= 1.0) {
-        this._zoomedFanIndex = null
+        // A zoom-in that ran alongside (prev/next while inspecting) already took over
+        if (this._zoomedFanIndex === ut.fanIndex) this._zoomedFanIndex = null
         this.fanUnzoomTransition = null
       }
     }
@@ -404,6 +406,12 @@ export class FanAnimator {
         }
       }
     }
+
+    // Tell the UI which card is being inspected: from the moment a zoom-in starts
+    // until the return to the fan starts
+    const inspected =
+      this.fanZoomTransition?.fanIndex ?? (this.fanUnzoomTransition ? null : this._zoomedFanIndex)
+    store.inspectedCardId = inspected === null ? null : (store.fanCardIds[inspected] ?? null)
 
     // ── Drive activation progress for cards being activated ──
     for (const mesh of meshes) {

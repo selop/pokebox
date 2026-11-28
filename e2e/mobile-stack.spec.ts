@@ -17,7 +17,7 @@ test.describe('Mobile stack cards', () => {
 
   test('pack opening enters stack mode and hides modal', async ({ page }) => {
     // Open the booster modal
-    await page.locator('.nav-btn:has-text("Packs")').click({ force: true })
+    await page.locator('.set-btn').click()
     await expect(page.locator('.booster-backdrop')).toBeVisible()
 
     // Click a non-active pack
@@ -27,55 +27,32 @@ test.describe('Mobile stack cards', () => {
     await expect(page.locator('.booster-backdrop')).toBeHidden({ timeout: 10000 })
   })
 
-  test('arrow nav buttons are hidden in stack mode', async ({ page }) => {
-    // Verify arrows are visible initially (single mode)
+  test('the dock stays in stack mode and shows Stack as the view', async ({ page }) => {
+    await expect(page.locator('.view-btn[aria-pressed="true"]')).toHaveText('Single')
+
+    // Open pack to enter stack mode
+    await page.locator('.set-btn').click()
+    await expect(page.locator('.booster-backdrop')).toBeVisible()
+    await page.locator('.booster-pack:not(.active)').first().click()
+    await expect(page.locator('.booster-backdrop')).toBeHidden({ timeout: 10000 })
+
+    await expect(page.locator('.view-btn[aria-pressed="true"]')).toHaveText('Stack')
     await expect(page.locator('button[aria-label="Previous card"]')).toBeVisible()
     await expect(page.locator('button[aria-label="Next card"]')).toBeVisible()
-
-    // Open pack to enter stack mode
-    await page.locator('.nav-btn:has-text("Packs")').click({ force: true })
-    await expect(page.locator('.booster-backdrop')).toBeVisible()
-    await page.locator('.booster-pack:not(.active)').first().click()
-    await expect(page.locator('.booster-backdrop')).toBeHidden({ timeout: 10000 })
-
-    // Arrow buttons should be hidden in stack mode
-    await expect(page.locator('button[aria-label="Previous card"]')).toBeHidden()
-    await expect(page.locator('button[aria-label="Next card"]')).toBeHidden()
-
-    // Packs button should still be visible
-    await expect(page.locator('.nav-btn:has-text("Packs")')).toBeVisible()
+    await expect(page.locator('.set-btn')).toBeVisible()
+    // Slideshow belongs to single view only
+    await expect(page.locator('.slideshow-btn')).toBeHidden()
   })
 
-  test('slideshow button is hidden in stack mode', async ({ page }) => {
-    // Open pack to enter stack mode
-    await page.locator('.nav-btn:has-text("Packs")').click({ force: true })
+  test('Single in the view switch leaves the stack', async ({ page }) => {
+    await page.locator('.set-btn').click()
     await expect(page.locator('.booster-backdrop')).toBeVisible()
     await page.locator('.booster-pack:not(.active)').first().click()
     await expect(page.locator('.booster-backdrop')).toBeHidden({ timeout: 10000 })
 
-    // Slideshow button should be hidden in stack mode
-    await expect(page.locator('.toolbar-btn:has-text("Slideshow")')).toBeHidden()
-  })
-
-  test('Browse Set button appears in stack mode and switches to single', async ({ page }) => {
-    // Browse Set should not be visible in single mode
-    await expect(page.locator('.nav-btn:has-text("Browse Set")')).toBeHidden()
-
-    // Open pack to enter stack mode
-    await page.locator('.nav-btn:has-text("Packs")').click({ force: true })
-    await expect(page.locator('.booster-backdrop')).toBeVisible()
-    await page.locator('.booster-pack:not(.active)').first().click()
-    await expect(page.locator('.booster-backdrop')).toBeHidden({ timeout: 10000 })
-
-    // Browse Set should now be visible
-    const browseBtn = page.locator('.nav-btn:has-text("Browse Set")')
-    await expect(browseBtn).toBeVisible()
-
-    // Clicking it should switch to single mode (arrows reappear, Browse Set hides)
-    await browseBtn.click()
-    await expect(page.locator('button[aria-label="Previous card"]')).toBeVisible()
-    await expect(page.locator('button[aria-label="Next card"]')).toBeVisible()
-    await expect(browseBtn).toBeHidden()
+    await page.locator('.view-btn:has-text("Single")').click()
+    await expect(page.locator('.view-btn[aria-pressed="true"]')).toHaveText('Single')
+    await expect(page.locator('.slideshow-btn')).toBeVisible()
   })
 
   test('calibration and shader panels are hidden on mobile', async ({ page }) => {

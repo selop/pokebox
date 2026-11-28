@@ -151,23 +151,32 @@ Clicking a booster pack in the modal triggers a cinematic "tear open" sequence c
 
 The config/displayCardIds watchers in `useThreeScene` skip rebuilds during `css-anim`/`waiting-load` phases to prevent the fan intro from firing twice.
 
-**Fan ↔ single interaction**: Click a fan card to zoom into single mode. The toolbar dropdown `switchSet()` bypasses the animation entirely.
+**Fan inspect**: Click a fan card (or highlight it with the arrow keys and press Enter) to zoom it to the centre; the display mode stays `fan`. `FanAnimator` writes the zooming/zoomed card to `store.inspectedCardId`, which drives the caption's Close button. Esc, Close, or a click outside the card returns it to the hand. Previous/next while inspecting runs the return and the next zoom side by side.
 
-**Mobile stack mode**: On mobile, pack opening enters `stack` mode instead of `fan` — 5 cards pile with visible edges, swipeable up/down to cycle. The top card flies off and reappears at the bottom. Arrow nav and slideshow buttons are hidden in stack mode. A "Browse Set" button appears in the bottom nav bar (next to "Packs") allowing the user to exit stack into single mode for browsing individual cards. The calibration panel, shader controls panel, graphics panel, and their toolbar toggle buttons (Settings, Graphics, Shader) are hidden on mobile via `v-if="!store.isMobile"`.
+**Mobile stack mode**: On mobile, pack opening enters `stack` mode instead of `fan` — 5 cards pile with visible edges, swipeable up/down to cycle. The top card flies off and reappears at the bottom. The dock's previous/next swipe the stack, and its view switch (Stack / Single on mobile — no Carousel, its slots overlap in portrait) leaves stack for single mode. The calibration panel, shader controls panel, graphics panel, and their toolbar toggle buttons (Settings, Graphics, Shader) are hidden on mobile via `v-if="!store.isMobile"`.
 
 ### Hero carousel
 
-On desktop startup (when no URL params override), the app enters a hero showcase carousel — a cover-flow layout with 5 visible cards from curated `HERO_SHOWCASE` entries spanning multiple sets. The center card is full-size and face-on, side cards are progressively smaller, Y-rotated, and Z-recessed. All hero cards are built once (not rebuilt on each advance); `updateCarouselTargets()` updates lerp targets and the animation loop smoothly slides cards to new positions. Auto-rotates every 4s; N/B keys rotate manually and reset the timer. Any user interaction (set change, card select, toolbar click) exits carousel via `stopHeroShowcase()`. The set and card selector dropdowns are hidden in carousel mode since the carousel spans multiple sets.
+The carousel view is a hero showcase — a cover-flow layout with 5 visible cards from curated `HERO_SHOWCASE` entries spanning multiple sets. The center card is full-size and face-on, side cards are progressively smaller, Y-rotated, and Z-recessed. All hero cards are built once (not rebuilt on each advance); `updateCarouselTargets()` updates lerp targets and the animation loop smoothly slides cards to new positions. Auto-rotates every 5.5s unless `store.isCarouselPaused` (Space, or "Pause rotation" in the caption); previous/next rotate manually and reset the timer. Any user interaction (set change, card select) exits carousel via `stopHeroShowcase()`. Note: nothing sets `isHeroShowcaseActive` on startup today — desktop starts in fan and the carousel is reached from the dock's view switch.
 
-### Toolbar layout
+### Toolbar, dock and caption
 
-The toolbar (`ToolbarButtons.vue`) uses three independently-positioned zones on desktop (CSS `display: contents` on the parent, each zone is `position: fixed`):
+The toolbar (`ToolbarButtons.vue`) has two independently-positioned zones on desktop (CSS `display: contents` on the parent, each zone is `position: fixed`):
 
-- **zone-left** (top-left): card selector, "Packs" button, display mode dropdown
-- **zone-right** (top-right): render mode, dim lights, fullscreen ⛶, settings ⚙, graphics ✨, shader ✦ (icon buttons)
-- **zone-bottom** (bottom-center): slideshow, float/anchor, share (visible in single card mode)
+- **zone-left** (top-left): "Pokebox" wordmark and the set button ("Set <name>"), which opens the booster pack modal. The zone is click-through except for its buttons.
+- **zone-right** (top-right): status chip, render mode, dim lights, fullscreen ⛶, settings ⚙, graphics ✨, shader ✦ (icon buttons)
 
-On mobile, all zones collapse into a single flex-wrap container with `order`-based reflow.
+On mobile, both zones collapse into a single flex-wrap container.
+
+Everything anchored to the bottom edge lives in `App.vue`'s `.bottom-stack` (a fixed, click-through flex column), so nothing hard-codes the dock's height:
+
+- **`CardCaption.vue`** — names the card in front plus the one action of the current view: Play/Stop slideshow and float toggle (single), Close (inspecting a fan card), Pause/Resume rotation (carousel). On wide screens it is fixed beside the card in single/inspect.
+- **`InstructionsModal.vue`** — the head-tracking / motion prompt card.
+- **`CardDock.vue`** — the same controls in every view: previous card, view switch (Fan / Single / Carousel; Stack / Single on mobile), search across all sets (loads every set catalog on first focus), share, next card. Choosing the active Fan/Stack again deals a new hand.
+
+Previous/next go through `store.stepCard(dir)`, and Close through `store.closeInspect()`; both are implemented in `useThreeScene` (they need the animators) and registered with `store.registerSceneActions()`.
+
+**Keys** (`useThreeScene.onKeydown`, ignored while typing in an input): ←/→ or B/N previous/next card, Enter inspects the highlighted fan card, Esc closes it, Space toggles the slideshow (single) or the carousel rotation, `/` focuses search (`CardDock`), M merges layers (single). The eye moves with A/D, W/S and Q/E (depth), P toggles the perf overlay (`useKeyboardControls`).
 
 ### State-driven rebuilds
 
@@ -195,7 +204,7 @@ The app is containerized with Docker (`Dockerfile` + `docker-compose.yml`):
 - Card assets live under `public/<setId>/{fronts,holo-masks,etch-foils}/` (one directory per set)
 - Seeded PRNG (`mulberry32`) for reproducible procedural layouts
 - MediaPipe is dynamically imported to avoid bundling the full library
-- Mobile detection (`store.isMobile`) is evaluated once in the Pinia store; on mobile, `cardDisplayMode` defaults to `'single'` and the display mode dropdown is hidden
+- Mobile detection (`store.isMobile`) is evaluated once in the Pinia store; on mobile, `cardDisplayMode` defaults to `'single'` and the dock's view switch offers Stack / Single
 - Card display modes: `single` (one card), `fan` (7-card hand), `stack` (5-card swipeable pile for mobile), `carousel` (cover-flow hero showcase across multiple sets)
 - Hero carousel uses compound IDs (`setId:cardId`) and `loadHeroCatalog()` to resolve cards across different sets; compound-keyed textures are protected from `clearCache()` on set switch
 

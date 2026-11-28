@@ -3,13 +3,18 @@ import type { CardCatalogEntry, HoloType, SetCardJson, SetDefinition } from '@/t
 import { assetUrl } from '@/utils/assetUrl'
 
 export const SET_REGISTRY: SetDefinition[] = [
-  { id: 'sv3-5_en', label: 'MEW 151', jsonFile: 'sv3-5_en/sv3-5.en-US.json' },
-  { id: 'me2-5_en', label: 'ASC Ascended Heros', jsonFile: 'me2-5_en/set.json', preferReverse: true },
-  { id: 'sv8-5_en', label: 'PRE Prismatic', jsonFile: 'sv8-5_en/sv8-5.en-US.json' },
-  { id: 'sv4-5_en', label: 'PAF Paldean Fates', jsonFile: 'sv4-5_en/sv-4-5.en-US.json' },
-  { id: 'sv5_en', label: 'TEF Temporal Forces', jsonFile: 'sv5_en/sv5.en-US.json' },
-  { id: 'sv10_en', label: 'DRI Destined Rivals', jsonFile: 'sv10_en/set.json' },
+  { id: 'sv3-5_en', label: '151', jsonFile: 'sv3-5_en/sv3-5.en-US.json' },
+  { id: 'me2-5_en', label: 'Ascended Heroes', jsonFile: 'me2-5_en/set.json', preferReverse: true },
+  { id: 'sv8-5_en', label: 'Prismatic Evolutions', jsonFile: 'sv8-5_en/sv8-5.en-US.json' },
+  { id: 'sv4-5_en', label: 'Paldean Fates', jsonFile: 'sv4-5_en/sv-4-5.en-US.json' },
+  { id: 'sv5_en', label: 'Temporal Forces', jsonFile: 'sv5_en/sv5.en-US.json' },
+  { id: 'sv10_en', label: 'Destined Rivals', jsonFile: 'sv10_en/set.json' },
 ]
+
+/** Card name without the "#NNN " prefix that `label` carries. */
+export function cardName(card: { label: string }): string {
+  return card.label.replace(/^#\S+ /, '')
+}
 
 /** Reactive catalog — updated on set switch. */
 export const CARD_CATALOG = shallowRef<CardCatalogEntry[]>([])

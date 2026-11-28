@@ -80,11 +80,10 @@ test.describe('Fan-zoom DOF transition', () => {
       await dismissBtn.click()
     }
 
-    // Switch to fan mode
-    // The display mode dropdown — it's the second .toolbar-select (not .card-select)
-    const displayDropdown = page.locator('select.toolbar-select:not(.card-select)')
-    await expect(displayDropdown).toBeVisible({ timeout: 10_000 })
-    await displayDropdown.selectOption('fan')
+    // Desktop starts in fan view
+    await expect(page.locator('.view-btn[aria-pressed="true"]')).toHaveText('Fan', {
+      timeout: 10_000,
+    })
 
     // Wait for fan cards to appear (with intro animation)
     await waitForFanMeshes(page)

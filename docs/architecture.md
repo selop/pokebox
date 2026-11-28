@@ -70,7 +70,7 @@ flowchart TB
     subgraph Vue["Vue 3 App"]
         App["App.vue"]
         Store["Pinia Store<br/><small>stores/app.ts</small>"]
-        Search["CardSearch"]
+        Search["CardDock"]
         Booster["BoosterPackModal"]
         Toolbar["ToolbarButtons"]
         ShaderPanel["ShaderControlsPanel"]

@@ -128,19 +128,6 @@ export class CardNavigator {
     }
   }
 
-  /** Handle keyboard events. Returns true if the event was consumed. */
-  handleKeydown(e: KeyboardEvent): boolean {
-    if (e.key === 'n') {
-      this.navigate(1)
-      return true
-    }
-    if (e.key === 'b') {
-      this.navigate(-1)
-      return true
-    }
-    return false
-  }
-
   private finalizeDeparting(): void {
     const scene = this.getScene()
     for (const { mesh } of this.departingMeshes) scene?.remove(mesh)
