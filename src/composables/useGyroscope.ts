@@ -80,16 +80,19 @@ export function useGyroscope() {
         const permission = await DOE.requestPermission()
         if (permission !== 'granted') {
           store.statusText = 'Gyroscope permission denied'
+          store.trackingError = 'motion-blocked'
           return false
         }
       } catch {
         store.statusText = 'Gyroscope permission error'
+        store.trackingError = 'motion-blocked'
         return false
       }
     }
 
     if (!isSupported.value) {
       store.statusText = 'Gyroscope not supported'
+      store.trackingError = 'motion-unsupported'
       return false
     }
 

@@ -63,19 +63,18 @@ const m = perfTracker.metrics
 <style scoped>
 .perf-overlay {
   position: fixed;
-  bottom: 55px;
-  right: 20px;
+  bottom: 16px;
+  right: 16px;
   z-index: 60;
-  background: rgba(0, 0, 0, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(10px);
-  border-radius: 8px;
+  background: var(--paper);
+  border: var(--line);
+  box-shadow: var(--lift);
+  border-radius: var(--r-control);
   padding: 10px 14px;
-  font-family: 'Space Mono', monospace;
-  font-size: 0.58rem;
-  color: rgba(255, 255, 255, 0.5);
-  letter-spacing: 0.03em;
-  min-width: 170px;
+  font-family: var(--font);
+  font-size: 13px;
+  color: var(--ink-soft);
+  min-width: 220px;
   pointer-events: none;
 }
 
@@ -88,11 +87,10 @@ const m = perfTracker.metrics
 }
 
 .perf-label {
-  color: #00f5d4;
-  font-size: 0.5rem;
-  letter-spacing: 0.12em;
+  color: var(--blue);
+  font-size: 12px;
+  letter-spacing: 0.08em;
   margin-bottom: 2px;
-  opacity: 0.8;
 }
 
 .perf-row {
@@ -102,11 +100,11 @@ const m = perfTracker.metrics
 }
 
 .perf-key {
-  color: rgba(255, 255, 255, 0.35);
+  color: var(--ink-soft);
 }
 
 .perf-val {
-  color: rgba(255, 255, 255, 0.6);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -126,8 +124,8 @@ const m = perfTracker.metrics
 @media (max-width: 768px) {
   .perf-overlay {
     bottom: auto;
-    top: 50px;
-    right: 16px;
+    top: 120px;
+    right: 12px;
   }
 }
 </style>

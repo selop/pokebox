@@ -135,8 +135,12 @@ Fields:
 | Field | Description |
 |-------|-------------|
 | `id` | Directory name under `public/`, used in all texture paths |
-| `label` | Display name shown in the toolbar dropdown |
+| `label` | Set name shown on the toolbar's set button and in search results |
 | `jsonFile` | Path to JSON metadata file, relative to `public/` |
+
+Then give the set its room in `ROOMS` in `src/data/rooms.ts`: the tint of the back wall and the floor mat, and the print on the back wall (a shape drawn in the colours you list). Take the colours from the set's booster pack. A set without an entry gets the 151 room, and a unit test fails until it has its own.
+
+Put the set's booster pack art in `src/assets/` (about 472×862, transparent outside the pack) and list it in `PACK_IMAGES` in `src/data/packImages.ts`. The pack modal shows it, and the same picture stands in the back corner of the box. A set without one has no picture in the modal and no pack in the box.
 
 ### 3. Handle Prefix Mapping (if needed)
 

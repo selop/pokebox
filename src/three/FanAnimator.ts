@@ -134,6 +134,7 @@ export class FanAnimator {
     this.introFinishedTime = null
     this.userHasHovered = false
     this.autoRevealCount = 0
+    this.store.inspectedCardId = null
   }
 
   /** Compute the zoomed card's center target position and scale. */
@@ -155,13 +156,8 @@ export class FanAnimator {
     const hoveredIdx = store.hoveredFanCard
     const introPlaying = this.isIntroPlaying(meshes)
 
-    // Track intro completion — delay until instructions modal is dismissed
-    if (
-      !introPlaying &&
-      this.introFinishedTime === null &&
-      meshes.length > 0 &&
-      !store.showInstructions
-    ) {
+    // Track intro completion
+    if (!introPlaying && this.introFinishedTime === null && meshes.length > 0) {
       if (meshes.some((m) => m.userData.fanRest)) {
         this.introFinishedTime = time
       }
@@ -319,7 +315,6 @@ export class FanAnimator {
         if (zt.fanIndex >= 0 && zt.fanIndex < ids.length) {
           store.currentCardId = ids[zt.fanIndex]!
         }
-        store.stopHeroShowcase()
         this.fanZoomTransition = null
       }
     }
@@ -370,7 +365,8 @@ export class FanAnimator {
       }
 
       if (rawT >= 1.0) {
-        this._zoomedFanIndex = null
+        // A zoom-in that ran alongside (prev/next while inspecting) already took over
+        if (this._zoomedFanIndex === ut.fanIndex) this._zoomedFanIndex = null
         this.fanUnzoomTransition = null
       }
     }
@@ -410,6 +406,12 @@ export class FanAnimator {
       }
     }
 
+    // Tell the UI which card is being inspected: from the moment a zoom-in starts
+    // until the return to the fan starts
+    const inspected =
+      this.fanZoomTransition?.fanIndex ?? (this.fanUnzoomTransition ? null : this._zoomedFanIndex)
+    store.inspectedCardId = inspected === null ? null : (store.fanCardIds[inspected] ?? null)
+
     // ── Drive activation progress for cards being activated ──
     for (const mesh of meshes) {
       if (mesh.userData.activationState !== 'activating') continue
@@ -420,7 +422,8 @@ export class FanAnimator {
         mat.uniforms['uProgress']!.value = progress
       }
       if (progress >= 1.0) {
-        this.cardSceneBuilder.upgradeFanCardShader(mesh)
+        // Holds on the plain card until its mask and etch foil have arrived
+        if (!this.cardSceneBuilder.upgradeFanCardShader(mesh)) continue
         // Start holo blend-in: zero-out holo intensity so it matches the plain card
         // the activation shader was showing, then animate it up.
         const newMat = mesh.material as ShaderMaterial

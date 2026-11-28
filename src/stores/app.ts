@@ -1,4 +1,4 @@
-import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 import type {
   AppConfig,
@@ -10,11 +10,20 @@ import type {
   RenderMode,
   SceneMode,
   ShaderConfigs,
+  TrackingError,
+  TunePage,
 } from '@/types'
+import { readTrackingPref } from '@/utils/trackingPrefs'
+import {
+  loadPersistedState,
+  mergeKnown,
+  savePersistedState,
+  type PersistedState,
+} from '@/utils/persistedState'
 import { CARD_DEFAULTS, DEFAULT_CARD, DEFAULT_CONFIG, STARTUP_CARD_ID } from '@/data/defaults'
 import { CARD_CATALOG, loadSetCatalog, SET_REGISTRY } from '@/data/cardCatalog'
 import { mulberry32 } from '@/three/utils'
-import type { HeroCardEntry } from '@/data/heroShowcase'
+import { pickHighlights } from '@/data/highlights'
 
 /** Read URL search params to override initial set/card selection. */
 function readUrlParams() {
@@ -63,48 +72,41 @@ export const useAppStore = defineStore('app', () => {
 
   // --- Fan state ---
   const hoveredFanCard = ref<number | null>(null)
-
-  // --- Carousel state ---
-  const carouselHeroCatalog = shallowRef<HeroCardEntry[]>([])
-  const carouselIndex = ref(0)
-
-  /** All hero card IDs — used as displayCardIds so cards are built once, not rebuilt on each advance. */
-  const carouselAllIds = computed(() => carouselHeroCatalog.value.map((e) => e.id))
-
-  function advanceCarousel(dir: number) {
-    const n = carouselHeroCatalog.value.length
-    if (n === 0) return
-    carouselIndex.value = ((carouselIndex.value + dir) % n + n) % n
-  }
+  /** Fan card being inspected (zooming in or held at centre); written by FanAnimator. */
+  const inspectedCardId = ref<string | null>(null)
 
   // --- Set state ---
   const currentSetId = ref(urlParams.setId ?? SET_REGISTRY[0]!.id)
   const setLoading = ref(false)
 
+  /** The set's showiest cards; the slideshow plays these unless it's set to every card. */
+  const highlightIds = computed(() =>
+    pickHighlights(currentSetId.value, CARD_CATALOG.value).map((c) => c.id),
+  )
+  const slideshowHighlights = ref(true)
+  /** Dust drifting in the box (Tune → Graphics). */
+  const dustMotes = ref(true)
+
   // --- Input mode ---
-  const inputMode = ref<InputMode>('keyboard')
-
-  // --- Hero showcase (auto-cycling curated cards on desktop startup) ---
-  const isHeroShowcaseActive = ref(false)
-
-  function stopHeroShowcase() {
-    isHeroShowcaseActive.value = false
-    if (cardDisplayMode.value === 'carousel') {
-      cardDisplayMode.value = isMobile ? 'single' : 'fan'
-    }
-  }
+  const inputMode = ref<InputMode>('pointer')
 
   // --- UI state ---
-  const isPanelOpen = ref(false)
-  const isShaderPanelOpen = ref(false)
-  const isGraphicsPanelOpen = ref(false)
+  /** Which page of the Tune drawer is showing; null when the drawer is closed. */
+  const tunePage = ref<TunePage | null>(null)
+  /** The camera preview and eye-position readout show while tracking is being fine-tuned. */
+  const isPanelOpen = computed(() => tunePage.value === 'tracking')
   const isTrackingActive = ref(false)
   const isSlideshowActive = ref(false)
   const isDimmed = ref(false)
   const isIdleFloatActive = ref(true)
   const isPerfOverlayOpen = ref(false)
   const statusText = ref('Waiting for camera')
-  const showInstructions = ref(true)
+  /** Whether the non-blocking head-tracking / motion prompt card is shown. */
+  const showInstructions = ref(readTrackingPref() === null)
+  /** True while the camera or motion permission request is in flight. */
+  const isTrackingStarting = ref(false)
+  /** Why the last attempt to start head tracking or motion failed, if it did. */
+  const trackingError = ref<TrackingError | null>(null)
   const showBoosterModal = ref(false)
 
   // --- Toast notifications ---
@@ -228,12 +230,8 @@ export const useAppStore = defineStore('app', () => {
     return result.map((i) => catalog[i]!.id)
   })
 
-  // --- Display card IDs (single = just center, fan = 7-card hand, carousel = 5-card coverflow) ---
+  // --- Display card IDs (single = just center, fan = 7-card hand, stack = 5-card pile) ---
   const displayCardIds = computed(() => {
-    if (cardDisplayMode.value === 'carousel') {
-      return carouselAllIds.value
-    }
-
     const catalog = CARD_CATALOG.value
     if (catalog.length === 0) return []
 
@@ -282,6 +280,16 @@ export const useAppStore = defineStore('app', () => {
     config.cardSpinSpeed = CARD_DEFAULTS.cardSpinSpeed
     const catalog = CARD_CATALOG.value
     currentCardId.value = catalog.length > 0 ? catalog[0]!.id : STARTUP_CARD_ID
+  }
+
+  /** Card stepping lives in the scene (animations) — set by useThreeScene. */
+  let sceneActions: { stepCard: (dir: number) => void } | null = null
+  function registerSceneActions(actions: NonNullable<typeof sceneActions>) {
+    sceneActions = actions
+  }
+  /** Previous (-1) or next (1) card, whatever the view. */
+  function stepCard(dir: number) {
+    sceneActions?.stepCard(dir)
   }
 
   /** Callback for clearing card texture cache — set by useCardLoader. */
@@ -361,29 +369,16 @@ export const useAppStore = defineStore('app', () => {
     renderMode.value = renderMode.value === 'xray' ? 'solid' : 'xray'
   }
 
-  function togglePanel() {
-    isPanelOpen.value = !isPanelOpen.value
-  }
-
-  function toggleShaderPanel() {
-    isShaderPanelOpen.value = !isShaderPanelOpen.value
-  }
-
-  function toggleGraphicsPanel() {
-    isGraphicsPanelOpen.value = !isGraphicsPanelOpen.value
+  function toggleTune() {
+    tunePage.value = tunePage.value ? null : 'main'
   }
 
   function toggleSlideshow() {
-    stopHeroShowcase()
     isSlideshowActive.value = !isSlideshowActive.value
   }
 
   function toggleDimLights() {
     isDimmed.value = !isDimmed.value
-  }
-
-  function toggleIdleFloat() {
-    isIdleFloatActive.value = !isIdleFloatActive.value
   }
 
   function togglePerfOverlay() {
@@ -403,7 +398,6 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function selectFanCard(fanIndex: number) {
-    stopHeroShowcase()
     const ids = fanCardIds.value
     if (fanIndex >= 0 && fanIndex < ids.length) {
       currentCardId.value = ids[fanIndex]!
@@ -411,16 +405,104 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** Click a carousel card → load its set, navigate to it, enter single mode. */
-  async function selectCarouselCard(compoundId: string) {
-    const sep = compoundId.indexOf(':')
-    if (sep < 0) return
-    const setId = compoundId.slice(0, sep)
-    const originalCardId = compoundId.slice(sep + 1)
-    stopHeroShowcase()
+  /** Show one card from any set in single view (a search result). */
+  async function goToCard(setId: string, cardId: string) {
     await switchSet(setId)
-    currentCardId.value = originalCardId
+    currentCardId.value = cardId
     cardDisplayMode.value = 'single'
+  }
+
+  // --- Persistence & address bar ---
+  let persistenceEnabled = false
+  let saveTimer: ReturnType<typeof setTimeout> | null = null
+
+  function snapshot(): PersistedState {
+    return {
+      config,
+      cardTransform,
+      renderMode: renderMode.value,
+      isDimmed: isDimmed.value,
+      isIdleFloatActive: isIdleFloatActive.value,
+      slideshowHighlights: slideshowHighlights.value,
+      dustMotes: dustMotes.value,
+      cardDisplayMode: cardDisplayMode.value,
+      setId: currentSetId.value,
+      cardId: currentCardId.value,
+    }
+  }
+
+  function saveNow() {
+    if (saveTimer) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    savePersistedState(snapshot())
+  }
+
+  function scheduleSave() {
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = setTimeout(saveNow, 300)
+  }
+
+  function restore(saved: PersistedState) {
+    mergeKnown(config, saved.config)
+    mergeKnown(cardTransform, saved.cardTransform)
+    if (saved.renderMode === 'xray' || saved.renderMode === 'solid') {
+      renderMode.value = saved.renderMode
+    }
+    if (typeof saved.isDimmed === 'boolean') isDimmed.value = saved.isDimmed
+    if (typeof saved.isIdleFloatActive === 'boolean') {
+      isIdleFloatActive.value = saved.isIdleFloatActive
+    }
+    if (typeof saved.dustMotes === 'boolean') dustMotes.value = saved.dustMotes
+    if (typeof saved.slideshowHighlights === 'boolean') {
+      slideshowHighlights.value = saved.slideshowHighlights
+    }
+    // Mobile always starts in single; desktop comes back in the view it was left in
+    // (a 'carousel' saved by an older build falls back to the default)
+    if (!isMobile && (saved.cardDisplayMode === 'fan' || saved.cardDisplayMode === 'single')) {
+      cardDisplayMode.value = saved.cardDisplayMode
+    }
+    // A shared link (?set=…&card=…) wins over the saved position
+    if (
+      !urlParams.setId &&
+      typeof saved.setId === 'string' &&
+      SET_REGISTRY.some((s) => s.id === saved.setId)
+    ) {
+      currentSetId.value = saved.setId
+    }
+    if (
+      !urlParams.cardId &&
+      typeof saved.cardId === 'string' &&
+      saved.setId === currentSetId.value
+    ) {
+      currentCardId.value = saved.cardId
+    }
+  }
+
+  /** Keep ?set=…&card=… in the address bar in step with what's shown. */
+  function syncUrl() {
+    const url = new URL(window.location.href)
+    url.searchParams.set('set', currentSetId.value)
+    url.searchParams.set('card', currentCardId.value)
+    if (url.href !== window.location.href) {
+      window.history.replaceState(window.history.state, '', url)
+    }
+  }
+
+  /**
+   * Restore saved settings and start saving changes. Called once from App
+   * before the scene initialises, so unit tests that create the store
+   * directly never read or write localStorage.
+   */
+  function enablePersistence() {
+    if (persistenceEnabled) return
+    persistenceEnabled = true
+    const saved = loadPersistedState()
+    if (saved) restore(saved)
+    watch(snapshot, scheduleSave, { deep: true })
+    watch([currentSetId, currentCardId], syncUrl, { immediate: true })
+    window.addEventListener('pagehide', saveNow)
   }
 
   /** Build a shareable URL for the current card/set. */
@@ -442,28 +524,27 @@ export const useAppStore = defineStore('app', () => {
     currentCardId,
     cardDisplayMode,
     hoveredFanCard,
+    inspectedCardId,
     fanCardIds,
     stackCardIds,
-    carouselHeroCatalog,
-    carouselIndex,
-    carouselAllIds,
-    advanceCarousel,
     sceneSeed,
     inputMode,
     currentSetId,
     setLoading,
+    tunePage,
     isPanelOpen,
-    isShaderPanelOpen,
-    isGraphicsPanelOpen,
     isTrackingActive,
-    isHeroShowcaseActive,
-    stopHeroShowcase,
     isSlideshowActive,
+    slideshowHighlights,
+    dustMotes,
+    highlightIds,
     isDimmed,
     isIdleFloatActive,
     isPerfOverlayOpen,
     statusText,
     showInstructions,
+    isTrackingStarting,
+    trackingError,
     showBoosterModal,
     toasts,
     addToast,
@@ -479,23 +560,23 @@ export const useAppStore = defineStore('app', () => {
     updateViewport,
     resetDefaults,
     registerCacheClear,
+    registerSceneActions,
+    stepCard,
+    goToCard,
     switchSet,
     openPack,
     packCssAnimDone,
     randomizeSeed,
     toggleRenderMode,
-    togglePanel,
-    toggleShaderPanel,
-    toggleGraphicsPanel,
+    toggleTune,
     toggleSlideshow,
     toggleDimLights,
-    toggleIdleFloat,
     togglePerfOverlay,
     toggleBoosterModal,
     setSceneMode,
     setHoveredFanCard,
     selectFanCard,
-    selectCarouselCard,
     shareUrl,
+    enablePersistence,
   }
 })

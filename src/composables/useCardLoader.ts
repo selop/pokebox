@@ -1,6 +1,5 @@
 import { LinearFilter, LinearMipmapLinearFilter, TextureLoader } from 'three'
 import type { Texture, WebGLRenderer } from 'three'
-import type { CardCatalogEntry } from '@/types'
 import { CARD_CATALOG } from '@/data/cardCatalog'
 import { HERO_ASSETS } from '@/data/heroAssets'
 import { useAppStore } from '@/stores/app'
@@ -12,6 +11,8 @@ export interface CardTextures {
   card: Texture
   mask: Texture | null
   foil: Texture | null
+  /** True while only the front is in and the mask and etch foil are still loading. */
+  frontOnly?: boolean
 }
 
 export interface IriTextures {
@@ -42,10 +43,12 @@ export function useCardLoader(renderer: WebGLRenderer) {
   let grainTexture: Texture | null = null
   let cardBackTexture: Texture | null = null
 
+  /** Bumped by clearCache so loads that finish after a set switch are dropped, not cached under the new set's ids. */
+  let generation = 0
+
   function clearCache(): void {
+    generation++
     for (const [key, textures] of loaded.entries()) {
-      // Protect compound-keyed hero entries (setId:cardId) from cache clear
-      if (key.includes(':')) continue
       textures.card.dispose()
       textures.mask?.dispose()
       textures.foil?.dispose()
@@ -82,8 +85,50 @@ export function useCardLoader(renderer: WebGLRenderer) {
     )
   }
 
-  function loadCard(id: string): Promise<void> {
+  /**
+   * Load just a card's front. Enough to show it in the fan; loadCard() adds
+   * the mask and etch foil (the heavy part) afterwards and reuses this front.
+   */
+  function loadFront(id: string): Promise<void> {
     if (loaded.has(id)) return Promise.resolve()
+
+    const entry = CARD_CATALOG.value.find((c) => c.id === id)
+    if (!entry) return Promise.resolve()
+
+    const store = useAppStore()
+    const frontUrl = HERO_ASSETS[`${store.currentSetId}:${id}`]?.front ?? entry.front
+    const gen = generation
+
+    return new Promise<void>((resolve) => {
+      tracedLoad(
+        frontUrl,
+        `load-texture card-front ${id}`,
+        (tex) => {
+          if (gen !== generation || loaded.has(id)) {
+            tex.dispose()
+          } else {
+            applyFilters(tex, true)
+            loaded.set(id, { card: tex, mask: null, foil: null, frontOnly: true })
+          }
+          resolve()
+        },
+        undefined,
+        () => {
+          console.warn(`[useCardLoader] Failed to load front texture for card: ${entry.label ?? id}`)
+          store.addToast(`Failed to load card asset: ${entry.label ?? id}`)
+          resolve()
+        },
+      )
+    })
+  }
+
+  function loadFronts(ids: string[]): Promise<void> {
+    return Promise.all(ids.map(loadFront)).then(() => {})
+  }
+
+  function loadCard(id: string): Promise<void> {
+    const existing = loaded.get(id)
+    if (existing && !existing.frontOnly) return Promise.resolve()
 
     const entry = CARD_CATALOG.value.find((c) => c.id === id)
     if (!entry) return Promise.resolve()
@@ -97,35 +142,47 @@ export function useCardLoader(renderer: WebGLRenderer) {
     const hasMask = !!entry.mask
     const hasFoil = !!entry.foil
     const totalToLoad = 1 + (hasMask ? 1 : 0) + (hasFoil ? 1 : 0)
+    const gen = generation
 
     return new Promise<void>((resolve) => {
       let count = 0
-      let cardTex: Texture | null = null
+      let cardTex: Texture | null = existing?.card ?? null
       let maskTex: Texture | null = null
       let foilTex: Texture | null = null
 
       const onReady = () => {
-        if (++count >= totalToLoad) {
+        if (++count < totalToLoad) return
+        if (gen === generation) {
           loaded.set(id, { card: cardTex!, mask: maskTex, foil: foilTex })
-          resolve()
+        } else {
+          // The set changed while these were loading
+          if (cardTex !== existing?.card) cardTex?.dispose()
+          maskTex?.dispose()
+          foilTex?.dispose()
         }
+        resolve()
       }
 
-      tracedLoad(
-        frontUrl,
-        `load-texture card-front ${id}`,
-        (tex) => {
-          applyFilters(tex, true)
-          cardTex = tex
-          onReady()
-        },
-        undefined,
-        () => {
-          console.warn(`[useCardLoader] Failed to load front texture for card: ${entry.label ?? id}`)
-          store.addToast(`Failed to load card asset: ${entry.label ?? id}`)
-          onReady()
-        },
-      )
+      if (existing) {
+        // The front is already in from loadFront()
+        onReady()
+      } else {
+        tracedLoad(
+          frontUrl,
+          `load-texture card-front ${id}`,
+          (tex) => {
+            applyFilters(tex, true)
+            cardTex = tex
+            onReady()
+          },
+          undefined,
+          () => {
+            console.warn(`[useCardLoader] Failed to load front texture for card: ${entry.label ?? id}`)
+            store.addToast(`Failed to load card asset: ${entry.label ?? id}`)
+            onReady()
+          },
+        )
+      }
 
       if (hasMask) {
         tracedLoad(
@@ -174,87 +231,6 @@ export function useCardLoader(renderer: WebGLRenderer) {
         span.end()
       })
     })
-  }
-
-  /** Load a hero card using its full entry (bypasses CARD_CATALOG lookup). */
-  function loadHeroCard(entry: CardCatalogEntry): Promise<void> {
-    if (loaded.has(entry.id)) return Promise.resolve()
-
-    const hasMask = !!entry.mask
-    const hasFoil = !!entry.foil
-    const totalToLoad = 1 + (hasMask ? 1 : 0) + (hasFoil ? 1 : 0)
-
-    return new Promise<void>((resolve) => {
-      let count = 0
-      let cardTex: Texture | null = null
-      let maskTex: Texture | null = null
-      let foilTex: Texture | null = null
-
-      const onReady = () => {
-        if (++count >= totalToLoad) {
-          loaded.set(entry.id, { card: cardTex!, mask: maskTex, foil: foilTex })
-          resolve()
-        }
-      }
-
-      const store = useAppStore()
-
-      tracedLoad(
-        entry.front,
-        `load-texture hero-front ${entry.id}`,
-        (tex) => {
-          applyFilters(tex, true)
-          cardTex = tex
-          onReady()
-        },
-        undefined,
-        () => {
-          console.warn(`[useCardLoader] Failed to load front texture for hero card: ${entry.label ?? entry.id}`)
-          store.addToast(`Failed to load card asset: ${entry.label ?? entry.id}`)
-          onReady()
-        },
-      )
-
-      if (hasMask) {
-        tracedLoad(
-          entry.mask,
-          `load-texture hero-mask ${entry.id}`,
-          (tex) => {
-            applyFilters(tex)
-            maskTex = tex
-            onReady()
-          },
-          undefined,
-          () => {
-            console.warn(`[useCardLoader] Failed to load mask texture for hero card: ${entry.label ?? entry.id}`)
-            store.addToast(`Failed to load card asset: ${entry.label ?? entry.id}`)
-            onReady()
-          },
-        )
-      }
-
-      if (hasFoil) {
-        tracedLoad(
-          entry.foil,
-          `load-texture hero-foil ${entry.id}`,
-          (tex) => {
-            applyFilters(tex, true)
-            foilTex = tex
-            onReady()
-          },
-          undefined,
-          () => {
-            console.warn(`[useCardLoader] Failed to load foil texture for hero card: ${entry.label ?? entry.id}`)
-            store.addToast(`Failed to load card asset: ${entry.label ?? entry.id}`)
-            onReady()
-          },
-        )
-      }
-    })
-  }
-
-  function loadHeroCards(entries: CardCatalogEntry[]): Promise<void> {
-    return Promise.all(entries.map((e) => loadHeroCard(e))).then(() => {})
   }
 
   function get(id: string): CardTextures | undefined {
@@ -498,8 +474,7 @@ export function useCardLoader(renderer: WebGLRenderer) {
   return {
     loadCard,
     loadCards,
-    loadHeroCard,
-    loadHeroCards,
+    loadFronts,
     get,
     clearCache,
     loadIriTextures,

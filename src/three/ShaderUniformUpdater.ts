@@ -17,7 +17,6 @@ export function updateShaderUniforms(
 ): void {
   for (const mesh of meshes) {
     // Find the ShaderMaterial — either the sole material or the first one in an array
-    // (carousel cards use a material array with ShaderMaterial on the front face)
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
     const shaderMat = mats.find((m): m is ShaderMaterial => (m as ShaderMaterial).isShaderMaterial === true) as ShaderMaterial | undefined
     if (!shaderMat) continue
@@ -38,11 +37,9 @@ export function updateShaderUniforms(
     const effectiveSize =
       cardDisplayMode === 'single' || cardDisplayMode === 'stack'
         ? singleCardSize
-        : cardDisplayMode === 'carousel'
-          ? singleCardSize * 0.65
-          : cardDisplayMode === 'fan'
-            ? cardSize * 0.85
-            : cardSize
+        : cardDisplayMode === 'fan'
+          ? cardSize * 0.85
+          : cardSize
     const cardH = dims.screenH * effectiveSize
     const cardW = cardH * CARD_ASPECT
 

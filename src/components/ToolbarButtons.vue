@@ -1,216 +1,101 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { useFullscreen } from '@/composables/useFullscreen'
-import { CARD_CATALOG } from '@/data/cardCatalog'
+import { SET_REGISTRY } from '@/data/cardCatalog'
+import StatusChip from '@/components/StatusChip.vue'
 
 const store = useAppStore()
 const { isFullscreen, toggle: toggleFullscreen } = useFullscreen()
 
-const shareToast = ref(false)
+/** Says what the button will do, not the current state */
+const lightsLabel = computed(() => (store.isDimmed ? 'Brighten lights' : 'Dim lights'))
 
-function onCardChange(e: Event) {
-  store.stopHeroShowcase()
-  store.currentCardId = (e.target as HTMLSelectElement).value
-}
-
-function onDisplayModeChange(e: Event) {
-  store.stopHeroShowcase()
-  store.cardDisplayMode = (e.target as HTMLSelectElement).value as
-    | 'single'
-    | 'fan'
-    | 'carousel'
-    | 'stack'
-}
-
-async function copyToClipboard(url: string) {
-  try {
-    await navigator.clipboard.writeText(url)
-  } catch {
-    // Clipboard API blocked (e.g. PWA standalone) — legacy fallback
-    const ta = document.createElement('textarea')
-    ta.value = url
-    ta.style.position = 'fixed'
-    ta.style.opacity = '0'
-    document.body.appendChild(ta)
-    ta.select()
-    document.execCommand('copy')
-    document.body.removeChild(ta)
-  }
-  shareToast.value = true
-  setTimeout(() => (shareToast.value = false), 2000)
-}
-
-async function shareCard() {
-  const url = store.shareUrl()
-  if (navigator.share) {
-    try {
-      await navigator.share({ title: 'Pokebox', url })
-    } catch (err) {
-      // User cancelled — do nothing; any other error — fall back to clipboard
-      if (err instanceof DOMException && err.name === 'AbortError') return
-      await copyToClipboard(url)
-    }
-  } else {
-    await copyToClipboard(url)
-  }
-}
-
-const displayModes = [
-  { value: 'single', label: '\u25A3 Single' },
-  { value: 'fan', label: '\u{1F0CF} Fan' },
-  { value: 'carousel', label: '\u{1F3A0} Carousel' },
-]
+const setLabel = computed(
+  () => SET_REGISTRY.find((s) => s.id === store.currentSetId)?.label ?? 'Choose',
+)
 </script>
 
 <template>
   <div class="toolbar">
     <!-- Zone Left: Navigation -->
     <div class="zone zone-left">
-      <select
-        v-if="store.cardDisplayMode === 'single'"
-        class="toolbar-select card-select mobile-order-1"
-        :disabled="store.setLoading"
-        :value="store.currentCardId"
-        @change="onCardChange"
-      >
-        <option v-for="card in CARD_CATALOG" :key="card.id" :value="card.id">
-          {{ card.label }}
-        </option>
-      </select>
-      <span v-if="store.setLoading" class="toolbar-loading">Loading...</span>
+      <span class="wordmark">Pokebox</span>
       <button
-        class="toolbar-btn mobile-order-5 mobile-hide-packs"
-        title="Open Booster Packs"
+        class="tb-btn set-btn"
+        aria-haspopup="dialog"
+        :aria-label="`Set: ${setLabel}. Choose a set`"
         @click="store.toggleBoosterModal()"
       >
-        &#x1F4E6; Packs
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+          <path d="M12 3 3 8l9 5 9-5-9-5Z" />
+          <path d="m3 13 9 5 9-5" />
+        </svg>
+        <span class="set-btn-prefix">Set</span>
+        <span>{{ store.setLoading ? 'Loading…' : setLabel }}</span>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" stroke-width="2">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
       </button>
-      <select
-        v-if="store.sceneMode === 'cards' && !store.isMobile"
-        class="toolbar-select"
-        :value="store.cardDisplayMode"
-        @change="onDisplayModeChange"
-      >
-        <option v-for="mode in displayModes" :key="mode.value" :value="mode.value">
-          {{ mode.label }}
-        </option>
-      </select>
-      <button
-        v-if="store.sceneMode === 'furniture'"
-        class="toolbar-btn"
-        @click="store.randomizeSeed()"
-      >
-        &#x26A1; Randomize Interior
+      <button v-if="store.sceneMode === 'furniture'" class="tb-btn" @click="store.randomizeSeed()">
+        Rearrange the room
       </button>
     </div>
 
-    <div class="mobile-row-break" />
-
-    <!-- Zone Right: View & Settings -->
+    <!-- Zone Right: status, lights, settings -->
     <div class="zone zone-right">
-      <button
-        class="toolbar-btn mobile-order-3"
-        :class="{ accent: store.renderMode === 'solid' }"
-        @click="store.toggleRenderMode()"
-      >
-        {{ store.renderMode === 'xray' ? '◈ X-Ray' : '◆ Solid' }}
-      </button>
+      <StatusChip />
       <Transition name="btn-fade">
         <button
           v-if="store.renderMode === 'solid'"
-          class="toolbar-btn mobile-order-4"
-          :class="{ active: store.isDimmed }"
+          class="tb-btn"
+          :aria-label="store.isMobile ? lightsLabel : undefined"
           @click="store.toggleDimLights()"
         >
-          {{ store.isDimmed ? '&#x2600; Brighten' : '&#x263E; Dim' }}
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+            <template v-if="store.isDimmed">
+              <circle cx="12" cy="12" r="4" />
+              <path
+                d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M19 5l-1.5 1.5M6.5 17.5 5 19"
+              />
+            </template>
+            <path v-else d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5Z" />
+          </svg>
+          <span class="tb-label">{{ lightsLabel }}</span>
         </button>
       </Transition>
-      <span class="toolbar-sep" />
+      <button
+        id="tune-toggle"
+        class="tb-btn"
+        :class="{ 'tb-btn--on': store.tunePage }"
+        :aria-expanded="!!store.tunePage"
+        :aria-label="store.isMobile ? 'Tune' : undefined"
+        @click="store.toggleTune()"
+      >
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+          <path d="M4 7h10M18 7h2M4 17h2M10 17h10" />
+          <circle cx="16" cy="7" r="2" />
+          <circle cx="8" cy="17" r="2" />
+        </svg>
+        <span class="tb-label">Tune</span>
+      </button>
       <button
         v-if="!store.isMobile"
-        class="toolbar-btn toolbar-btn--icon"
-        :title="isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'"
+        class="tb-btn tb-btn--icon"
+        :aria-label="isFullscreen ? 'Exit fullscreen' : 'Enter fullscreen'"
         @click="toggleFullscreen"
       >
-        &#x26F6;
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+          <path
+            :d="
+              isFullscreen
+                ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5'
+                : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5'
+            "
+          />
+        </svg>
       </button>
-      <button
-        v-if="!store.isMobile"
-        class="toolbar-btn toolbar-btn--icon"
-        title="Settings"
-        @click="store.togglePanel()"
-      >
-        &#x2699;
-      </button>
-      <button
-        v-if="!store.isMobile"
-        class="toolbar-btn toolbar-btn--icon"
-        title="Graphics"
-        @click="store.toggleGraphicsPanel()"
-      >
-        &#x2728;
-      </button>
-      <Transition name="btn-fade">
-        <button
-          v-if="
-            store.sceneMode === 'cards' &&
-            store.cardDisplayMode === 'single' &&
-            !store.isMobile
-          "
-          class="toolbar-btn toolbar-btn--icon mobile-order-2"
-          title="Shader Controls"
-          @click="store.toggleShaderPanel()"
-        >
-          &#x2726;
-        </button>
-      </Transition>
     </div>
-
-    <!-- Zone Bottom: Card actions -->
-    <Transition name="zone-fade">
-      <div
-        v-if="store.sceneMode === 'cards' && store.cardDisplayMode === 'single'"
-        class="zone zone-bottom"
-      >
-        <button
-          class="toolbar-btn mobile-order-6"
-          :class="{ accent: store.isSlideshowActive }"
-          @click="store.toggleSlideshow()"
-        >
-          {{ store.isSlideshowActive ? '&#x23F9; Stop' : '&#x25B6; Slideshow' }}
-        </button>
-        <button
-          class="toolbar-btn mobile-order-8"
-          :class="{ accent: store.isIdleFloatActive }"
-          @click="store.toggleIdleFloat()"
-        >
-          {{ store.isIdleFloatActive ? '&#x2693; Anchor' : '&#x2601; Float' }}
-        </button>
-        <button class="toolbar-btn mobile-order-9" @click="shareCard">
-          &#x1F517; Share
-        </button>
-      </div>
-    </Transition>
-  </div>
-
-  <Transition name="toast-fade">
-    <div v-if="shareToast" class="share-toast">Link copied!</div>
-  </Transition>
-
-  <div v-show="store.sceneMode === 'cards'" class="nav-hint">
-    <template v-if="store.cardDisplayMode === 'fan'">
-      hover to preview &middot; click to inspect &middot; <kbd>B</kbd> prev &middot;
-      <kbd>N</kbd> next
-    </template>
-    <template v-else-if="store.cardDisplayMode === 'carousel'">
-      <kbd>B</kbd> prev &middot; <kbd>N</kbd> next &middot; auto-rotates every 4s
-    </template>
-    <template v-else>
-      <kbd>B</kbd> prev &middot; <kbd>N</kbd> next
-      <span v-show="store.cardDisplayMode === 'single'">&middot; <kbd>M</kbd> merge</span>
-      &middot; <kbd>P</kbd> perf
-    </template>
   </div>
 </template>
 
@@ -223,7 +108,7 @@ const displayModes = [
 .zone {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   z-index: 60;
 }
 
@@ -231,6 +116,13 @@ const displayModes = [
   position: fixed;
   top: 16px;
   left: 16px;
+  /* Only the buttons take clicks; around them the scene stays clickable
+     (click outside a card closes it) */
+  pointer-events: none;
+}
+
+.zone-left > button {
+  pointer-events: auto;
 }
 
 .zone-right {
@@ -239,115 +131,73 @@ const displayModes = [
   right: 16px;
 }
 
-.zone-bottom {
-  position: fixed;
-  bottom: 80px;
-  left: 50%;
-  transform: translateX(-50%);
+.wordmark {
+  margin-right: 10px;
+  font:
+    800 22px var(--font);
+  /* Sticker lettering: paper fill with the same ink outline as the panels */
+  color: var(--paper);
+  -webkit-text-stroke: 6px var(--ink);
+  paint-order: stroke fill;
+  text-shadow: 0 3px 0 var(--ink);
 }
 
-.toolbar-sep {
-  width: 1px;
-  height: 20px;
-  margin: 0 4px;
-  background: rgba(255, 255, 255, 0.12);
-  flex-shrink: 0;
-}
-
-.mobile-row-break {
-  display: none;
-}
-
-.toolbar-btn {
-  background: rgba(0, 0, 0, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(10px);
-  border-radius: 8px;
-  padding: 7px 12px;
-  font-family: 'Space Mono', monospace;
-  font-size: 0.65rem;
-  color: #aaa;
-  cursor: pointer;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
+.tb-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: var(--r-control);
+  background: var(--paper);
+  border: var(--line);
+  box-shadow: var(--lift);
+  color: var(--ink);
+  font:
+    500 14px var(--font);
   white-space: nowrap;
-  transition:
-    border-color 0.2s,
-    color 0.2s;
-}
-
-.toolbar-btn--icon {
-  padding: 7px 10px;
-  font-size: 0.8rem;
-  line-height: 1;
-}
-
-.toolbar-select {
-  display: initial;
-  background: rgba(0, 0, 0, 0.6);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(10px);
-  border-radius: 8px;
-  padding: 7px 12px;
-  font-family: 'Space Mono', monospace;
-  font-size: 0.65rem;
-  color: #aaa;
   cursor: pointer;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  outline: none;
-  transition:
-    border-color 0.2s,
-    color 0.2s;
 }
 
-.toolbar-select:hover:not(:disabled) {
-  border-color: #00f5d4;
-  color: #00f5d4;
+.tb-btn--icon {
+  width: 44px;
+  padding: 0;
 }
 
-.toolbar-select:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+.tb-btn:hover {
+  background: var(--well);
 }
 
-.toolbar-loading {
-  font-family: 'Space Mono', monospace;
-  font-size: 0.6rem;
-  color: #00f5d4;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  animation: pulse 1.2s ease-in-out infinite;
+/* The button presses down onto its shadow */
+.tb-btn:active {
+  translate: 0 2px;
+  box-shadow: 0 1px 0 var(--ink);
 }
 
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 0.4;
-  }
-  50% {
-    opacity: 1;
-  }
+.tb-btn--on {
+  background: var(--pika);
+  border-color: var(--ink);
+  color: var(--ink);
 }
 
-.toolbar-select option {
-  background: #111;
-  color: #fff;
+.tb-btn:focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
 }
 
-.toolbar-btn:hover {
-  border-color: #00f5d4;
-  color: #00f5d4;
+.tb-btn svg {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.toolbar-btn.accent {
-  border-color: #f72585;
-  color: #f72585;
-}
-
-.toolbar-btn.active {
-  border-color: #7b61ff;
-  color: #7b61ff;
+.set-btn-prefix {
+  color: var(--ink-soft);
+  font-weight: 400;
 }
 
 /* fade transition for conditional buttons */
@@ -366,156 +216,36 @@ const displayModes = [
   pointer-events: none;
 }
 
-/* fade + slide-up transition for bottom zone */
-.zone-fade-enter-active,
-.zone-fade-leave-active {
-  transition:
-    opacity 0.25s ease,
-    transform 0.25s ease;
-}
-.zone-fade-enter-from,
-.zone-fade-leave-to {
-  opacity: 0;
-  transform: translateX(-50%) translateY(8px);
-}
-.zone-fade-leave-active {
-  pointer-events: none;
-}
-
-.nav-hint {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
-  z-index: 60;
-  background: rgba(0, 0, 0, 0.5);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(10px);
-  border-radius: 8px;
-  padding: 6px 12px;
-  font-family: 'Space Mono', monospace;
-  font-size: 0.6rem;
-  color: rgba(255, 255, 255, 0.4);
-  letter-spacing: 0.05em;
-}
-
-.nav-hint kbd {
-  display: inline-block;
-  background: rgba(255, 255, 255, 0.1);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 3px;
-  padding: 1px 5px;
-  font-family: 'Space Mono', monospace;
-  font-size: 0.6rem;
-  color: rgba(255, 255, 255, 0.6);
-}
-
-.share-toast {
-  position: fixed;
-  bottom: 130px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 100;
-  background: rgba(0, 0, 0, 0.8);
-  border: 1px solid #00f5d4;
-  backdrop-filter: blur(10px);
-  border-radius: 8px;
-  padding: 8px 16px;
-  font-family: 'Space Mono', monospace;
-  font-size: 0.65rem;
-  color: #00f5d4;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  pointer-events: none;
-}
-
-.toast-fade-enter-active,
-.toast-fade-leave-active {
-  transition:
-    opacity 0.3s ease,
-    transform 0.3s ease;
-}
-.toast-fade-enter-from,
-.toast-fade-leave-to {
-  opacity: 0;
-  transform: translateX(-50%) translateY(8px);
-}
-
 @media (max-width: 768px) {
   .toolbar {
     position: fixed;
-    top: 16px;
-    left: 16px;
+    top: 12px;
+    left: 12px;
+    z-index: 60;
     display: flex;
     flex-wrap: wrap;
-    max-width: calc(100vw - 32px);
-    gap: 4px;
+    align-items: center;
+    max-width: calc(100vw - 24px);
+    gap: 8px;
   }
 
   .zone {
     display: contents;
   }
 
-  .toolbar-sep {
+  .set-btn-prefix,
+  .zone-right .tb-label {
     display: none;
   }
 
-  .toolbar-btn,
-  .toolbar-select {
-    padding: 6px 8px;
-    font-size: 0.58rem;
+  .zone-right .tb-btn {
+    width: 44px;
+    padding: 0;
   }
 
-  .toolbar-btn--icon {
-    padding: 6px 8px;
-    font-size: 0.7rem;
-  }
-
-  .toolbar-select {
-    display: initial;
-  }
-
-  .toolbar-select.card-select {
-    display: initial;
-    max-width: 45vw;
-  }
-
-  .mobile-order-1 {
-    order: 1;
-  }
-  .mobile-order-2 {
-    order: 2;
-  }
-  .mobile-order-3 {
-    order: 3;
-  }
-  .mobile-order-4 {
-    order: 4;
-  }
-  .mobile-row-break {
-    display: block;
-    order: 5;
-    flex-basis: 100%;
-    height: 0;
-  }
-  .mobile-order-5 {
-    order: 6;
-  }
-  .mobile-order-6 {
-    order: 7;
-  }
-  .mobile-order-7 {
-    order: 8;
-  }
-  .mobile-order-9 {
-    order: 9;
-  }
-
-  .mobile-hide-packs {
-    display: none;
-  }
-
-  .nav-hint {
-    display: none;
+  .wordmark {
+    font-size: 20px;
+    margin-right: 4px;
   }
 }
 </style>

@@ -56,9 +56,17 @@ export class CardNavigator {
     this.forceArrival = true
   }
 
+  /** Step to the previous (-1) or next (1) card of the set, wrapping round. */
   navigate(dir: number): void {
-    const idx = CARD_CATALOG.value.findIndex((c) => c.id === this.store.currentCardId)
+    const catalog = CARD_CATALOG.value
+    const idx = catalog.findIndex((c) => c.id === this.store.currentCardId)
     if (idx < 0) return
+    this.goTo(catalog[(idx + dir + catalog.length) % catalog.length]!.id)
+  }
+
+  /** Go to a card of the current set with the fade transition. */
+  goTo(id: string): void {
+    if (id === this.store.currentCardId) return
 
     perfTracker.markNavigationStart()
 
@@ -78,9 +86,8 @@ export class CardNavigator {
     // Don't start arrival yet — wait for onSceneRebuilt
     this.arriving = false
 
-    // Advance selection — triggers displayCardIds watcher
-    const newIdx = (idx + dir + CARD_CATALOG.value.length) % CARD_CATALOG.value.length
-    this.store.currentCardId = CARD_CATALOG.value[newIdx]!.id
+    // Change selection — triggers displayCardIds watcher
+    this.store.currentCardId = id
   }
 
   /** Re-add departing meshes after a scene rebuild so they can fade out visually. */
@@ -126,19 +133,6 @@ export class CardNavigator {
 
       if (at >= 1) this.arriving = false
     }
-  }
-
-  /** Handle keyboard events. Returns true if the event was consumed. */
-  handleKeydown(e: KeyboardEvent): boolean {
-    if (e.key === 'n') {
-      this.navigate(1)
-      return true
-    }
-    if (e.key === 'b') {
-      this.navigate(-1)
-      return true
-    }
-    return false
   }
 
   private finalizeDeparting(): void {

@@ -2,7 +2,12 @@
 import { ref, computed, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { CARD_CATALOG } from '@/data/cardCatalog'
+import { DEFAULT_CONFIG } from '@/data/defaults'
 import type { ShaderConfigs } from '@/types'
+import TuneSlider from '@/components/tune/TuneSlider.vue'
+
+// The "Foil shader" page of the Tune drawer: every slider of one foil's shader.
+// It opens on the foil of the card in front; the picker reaches the others.
 
 const store = useAppStore()
 const copied = ref(false)
@@ -41,14 +46,6 @@ function displayValue(section: ShaderSection, slider: SliderDef): string {
   if (slider.suffix === '%') return `${Math.round(v * 100)}%`
   const formatted = v % 1 === 0 ? String(v) : v.toFixed(2)
   return slider.suffix ? `${formatted}${slider.suffix}` : formatted
-}
-
-function getSliderValue(section: ShaderSection, slider: SliderDef): number {
-  return getShaderObj(section)[slider.prop]!
-}
-
-function onShaderSlider(section: ShaderSection, prop: string, value: string) {
-  getShaderObj(section)[prop] = parseFloat(value)
 }
 
 const sections: ShaderSection[] = [
@@ -496,226 +493,67 @@ function formatNum(v: number): string {
   return v % 1 === 0 ? v.toFixed(1) : parseFloat(v.toPrecision(6)).toString()
 }
 
-async function copyDefaults(section: ShaderSection) {
-  const props = sliderProps(section)
+/** Copies the values as lines ready to paste into defaults.ts. */
+async function copySettings(section: ShaderSection) {
   const shaderConfig = getShaderObj(section)
-  const lines = props.map((p) => `  ${p}: ${formatNum(shaderConfig[p]!)},`)
+  const lines = sliderProps(section).map((p) => `  ${p}: ${formatNum(shaderConfig[p]!)},`)
   await navigator.clipboard.writeText(lines.join('\n'))
   copied.value = true
   setTimeout(() => (copied.value = false), 2000)
 }
 
+function resetFoil(section: ShaderSection) {
+  Object.assign(store.config.shaders[section.shaderKey], DEFAULT_CONFIG.shaders[section.shaderKey])
+}
+
 const currentCardHoloType = computed(() => {
-  const card = CARD_CATALOG.value.find((c) => c.id === store.currentCardId)
-  return card?.holoType || 'illustration-rare'
+  const id = store.inspectedCardId ?? store.currentCardId
+  return CARD_CATALOG.value.find((c) => c.id === id)?.holoType
 })
+const currentHasControls = computed(() => sections.some((s) => s.id === currentCardHoloType.value))
 
-const activeSection = computed(() => sections.find((s) => s.id === currentCardHoloType.value))
+/** A foil chosen in the picker; cleared when the card in front changes foil. */
+const picked = ref<string | null>(null)
+watch(currentCardHoloType, () => (picked.value = null))
 
-// Close panel when leaving single mode
-watch(
-  () => store.cardDisplayMode,
-  (mode) => {
-    if (mode !== 'single') store.isShaderPanelOpen = false
-  },
-)
+const activeId = computed({
+  get: () =>
+    picked.value ?? (currentHasControls.value ? currentCardHoloType.value! : sections[0]!.id),
+  set: (id) => (picked.value = id),
+})
+const activeSection = computed(() => sections.find((s) => s.id === activeId.value)!)
 </script>
 
 <template>
-  <div class="shader-panel" :class="{ hidden: !store.isShaderPanelOpen }">
-    <h3>Shader Controls</h3>
+  <label class="tune-row">
+    <span>Foil</span>
+    <select v-model="activeId" class="tune-select">
+      <option v-for="s in sections" :key="s.id" :value="s.id">{{ s.title }}</option>
+    </select>
+  </label>
+  <p v-if="!currentHasControls && currentCardHoloType" class="tune-note">
+    The card in front uses a foil without controls yet ({{ currentCardHoloType }}).
+  </p>
 
-    <div v-if="activeSection" class="shader-section">
-      <div class="shader-section-header">
-        <div class="shader-section-title">{{ activeSection.icon }} {{ activeSection.title }}</div>
-        <button class="shader-copy-btn" @click="copyDefaults(activeSection)">
-          {{ copied ? 'Copied!' : 'Copy defaults' }}
-        </button>
-      </div>
+  <section class="tune-section">
+    <template v-for="(item, i) in activeSection.items" :key="`${activeSection.id}-${i}`">
+      <h3 v-if="isSubsection(item)">{{ item.subsection }}</h3>
+      <TuneSlider
+        v-else
+        v-model="getShaderObj(activeSection)[item.prop]!"
+        :label="item.label"
+        :min="item.min"
+        :max="item.max"
+        :step="item.step"
+        :display="displayValue(activeSection, item)"
+      />
+    </template>
+  </section>
 
-      <template v-for="(item, i) in activeSection.items" :key="i">
-        <div v-if="isSubsection(item)" class="shader-subsection">{{ item.subsection }}</div>
-        <div v-else class="shader-row">
-          <span class="shader-label">{{ item.label }}</span>
-          <div class="shader-slider-wrap">
-            <input
-              type="range"
-              class="shader-slider"
-              :min="item.min"
-              :max="item.max"
-              :step="item.step"
-              :value="getSliderValue(activeSection, item)"
-              @input="
-                onShaderSlider(activeSection, item.prop, ($event.target as HTMLInputElement).value)
-              "
-            />
-            <span class="shader-value">{{ displayValue(activeSection, item) }}</span>
-          </div>
-        </div>
-      </template>
-    </div>
-
-    <div v-else class="shader-section">
-      <div class="shader-section-title">{{ currentCardHoloType }}</div>
-      <p class="shader-placeholder">No controls available for this shader yet.</p>
-    </div>
+  <div class="tune-actions">
+    <button class="tune-btn" @click="copySettings(activeSection)">
+      {{ copied ? 'Copied' : 'Copy settings' }}
+    </button>
+    <button class="tune-btn" @click="resetFoil(activeSection)">Reset this foil</button>
   </div>
 </template>
-
-<style scoped>
-.shader-panel {
-  position: fixed;
-  top: 60px;
-  right: 20px;
-  z-index: 55;
-  background: rgba(0, 0, 0, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(16px);
-  border-radius: 14px;
-  padding: 20px 22px 16px;
-  width: 300px;
-  font-size: 0.7rem;
-  transition: all 0.3s ease;
-  max-height: calc(100vh - 80px);
-  overflow-y: auto;
-}
-
-.shader-panel.hidden {
-  opacity: 0;
-  transform: translateX(10px);
-  pointer-events: none;
-}
-
-.shader-panel h3 {
-  font-size: 0.6rem;
-  text-transform: uppercase;
-  letter-spacing: 0.15em;
-  color: #00f5d4;
-  margin-bottom: 14px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.shader-section {
-  margin-bottom: 16px;
-}
-
-.shader-section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
-}
-
-.shader-section-title {
-  font-size: 0.58rem;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-  color: #f72585;
-}
-
-.shader-copy-btn {
-  font-size: 0.55rem;
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid rgba(0, 245, 212, 0.3);
-  background: rgba(0, 245, 212, 0.08);
-  color: #00f5d4;
-  cursor: pointer;
-  transition: all 0.2s ease;
-  white-space: nowrap;
-}
-
-.shader-copy-btn:hover {
-  background: rgba(0, 245, 212, 0.18);
-  border-color: rgba(0, 245, 212, 0.5);
-}
-
-.shader-subsection {
-  font-size: 0.55rem;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  color: #999;
-  margin-top: 12px;
-  margin-bottom: 8px;
-  padding-top: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.05);
-}
-
-.shader-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 10px;
-  gap: 10px;
-}
-
-.shader-label {
-  color: #888;
-  font-size: 0.65rem;
-  white-space: nowrap;
-  min-width: 90px;
-}
-
-.shader-slider-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-}
-
-.shader-slider {
-  -webkit-appearance: none;
-  appearance: none;
-  flex: 1;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 2px;
-  outline: none;
-}
-
-.shader-slider::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #00f5d4;
-  cursor: pointer;
-  box-shadow: 0 0 6px rgba(0, 245, 212, 0.4);
-}
-
-.shader-slider::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #00f5d4;
-  cursor: pointer;
-  border: none;
-}
-
-.shader-value {
-  color: #fff;
-  font-variant-numeric: tabular-nums;
-  font-size: 0.65rem;
-  min-width: 38px;
-  text-align: right;
-}
-
-.shader-placeholder {
-  color: #666;
-  font-size: 0.65rem;
-  font-style: italic;
-  text-align: center;
-  padding: 20px 0;
-}
-
-@media (max-width: 768px) {
-  .shader-panel {
-    width: calc(100vw - 32px);
-    right: 16px;
-    top: 50px;
-    padding: 16px;
-    max-height: calc(100vh - 66px);
-  }
-}
-</style>

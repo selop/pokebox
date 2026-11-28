@@ -325,10 +325,20 @@ export interface EyePosition {
   z: number
 }
 
-export type InputMode = 'camera' | 'gyroscope' | 'keyboard'
+export type InputMode = 'pointer' | 'camera' | 'gyroscope' | 'keyboard'
+
+/** Why head tracking or motion couldn't start. Shown in the status chip and prompt card. */
+export type TrackingError =
+  | 'camera-blocked'
+  | 'camera-missing'
+  | 'camera-busy'
+  | 'camera-unavailable'
+  | 'tracker-failed'
+  | 'motion-blocked'
+  | 'motion-unsupported'
 export type SceneMode = 'furniture' | 'cards'
 export type RenderMode = 'xray' | 'solid'
-export type CardDisplayMode = 'single' | 'fan' | 'carousel' | 'stack'
+export type CardDisplayMode = 'single' | 'fan' | 'stack'
 export type ShaderStyle =
   | 'illustration-rare'
   | 'regular-holo'
@@ -362,6 +372,9 @@ export interface DerivedDimensions {
   boxD: number
   eyeDefaultZ: number
 }
+
+/** Pages of the Tune drawer: the main page and the Advanced sub-pages. */
+export type TunePage = 'main' | 'position' | 'foil' | 'graphics' | 'tracking' | 'about'
 
 export interface SetDefinition {
   id: string

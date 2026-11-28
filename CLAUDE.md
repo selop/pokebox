@@ -61,7 +61,7 @@ The scene always renders through an `EffectComposer` chain: `RenderPass` → `Un
 
 **Color space**: `renderer.outputColorSpace = LinearSRGBColorSpace` disables the sRGB transfer in `OutputPass`. Card shaders already output gamma-space sRGB in `gl_FragColor`, so an extra linear→sRGB conversion would double-gamma them (milky washed-out look).
 
-The **GraphicsPanel** (`src/components/GraphicsPanel.vue`) exposes three sections:
+**GraphicsPanel** (`src/components/GraphicsPanel.vue`) is the "Graphics and performance" page of the Tune drawer. It has a performance-overlay switch, an Air section (the dust switch) and three more sections:
 1. **Tone Mapping** — algorithm selector (ACES Filmic / AgX / Neutral / None) + exposure slider
 2. **Depth of Field** — enable toggle, aperture (f-stop), max blur, focus offset
 3. **Bloom** — enable toggle, strength, radius, threshold
@@ -94,10 +94,10 @@ Cards are assigned a `holoType` automatically by `mapHoloType()` in `cardCatalog
 | Directory           | Role                                                                                                                                                         |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `src/stores/app.ts` | Single Pinia store — all global state (config incl. DOF/bloom/toneMapping, eye position, card selection, scene mode, set switching, mobile detection, panel toggles, pack opening animation state machine) |
-| `src/composables/`  | Vue composables: `useThreeScene` (scene + render loop), `useCardLoader` (texture loading), `useFaceTracking` (MediaPipe), `useKeyboard`, `useFullscreen`, `useUniformWatchers` (registry-driven config→uniform sync), `useSceneTimers` (slideshow/carousel/hero timers), `useSwipeGesture` (vertical swipe detection for mobile stack mode) |
-| `src/three/`        | Three.js builders: `buildCard` (card mesh + shader material), `buildBox` (shell geometry), `buildFurniture` (procedural objects), `CardSceneBuilder` (card scene orchestration — dispatches to layout builders), `CardNavigator` (card navigation), `MergeAnimator` (card transitions), `FanAnimator` (fan intro/hover/zoom animation), `FanLayoutBuilder` (fan arc layout), `StackAnimator` (stack intro/swipe animation), `StackLayoutBuilder` (stacked card layout for mobile), `CarouselLayoutBuilder` (carousel slot layout), `ShaderUniformUpdater` (per-frame uniform push), `geometryHelpers`, `utils` |
+| `src/composables/`  | Vue composables: `useThreeScene` (scene + render loop), `useCardLoader` (texture loading), `useFaceTracking` (MediaPipe), `useKeyboard`, `useFullscreen`, `useUniformWatchers` (registry-driven config→uniform sync), `useSceneTimers` (slideshow timer), `useSwipeGesture` (vertical swipe detection for mobile stack mode) |
+| `src/three/`        | Three.js builders: `buildCard` (card mesh + shader material), `buildBox` (shell geometry), `buildProps` (pack, deck and dice standing in the box), `buildFurniture` (procedural objects), `CardSceneBuilder` (card scene orchestration — dispatches to layout builders), `CardNavigator` (card navigation), `MergeAnimator` (card transitions), `FanAnimator` (fan intro/hover/zoom animation), `FanLayoutBuilder` (fan arc layout), `StackAnimator` (stack intro/swipe animation), `StackLayoutBuilder` (stacked card layout for mobile), `ShaderUniformUpdater` (per-frame uniform push), `geometryHelpers`, `utils` |
 | `src/shaders/`      | GLSL fragment shaders; shared functions in `common/` subdir, included via `#include` (resolved by `vite-plugin-glsl`)                                        |
-| `src/data/`         | `cardCatalog.ts` (JSON-driven card catalog with `SET_REGISTRY` and `loadSetCatalog()`), `defaults.ts` (initial config values), `heroShowcase.ts` (curated cross-set hero cards for carousel), `shaderRegistry.ts` (canonical uniform↔config mappings — single source of truth for all shader styles) |
+| `src/data/`         | `cardCatalog.ts` (JSON-driven card catalog with `SET_REGISTRY` and `loadSetCatalog()`), `defaults.ts` (initial config values), `highlights.ts` (`pickHighlights()`: a set's nine showiest cards, which the slideshow plays), `shaderRegistry.ts` (canonical uniform↔config mappings — single source of truth for all shader styles) |
 | `src/types/`        | TypeScript interfaces: `AppConfig`, `CardCatalogEntry`, `SetDefinition`, `SetCardJson`, `CardTransform`, `EyePosition`, `DerivedDimensions`, `HoloType`, `ShaderStyle`, `ToneMappingConfig` |
 | `docs/`             | `CARD-SETS.md` (card set system documentation, adding new sets), `SHADER-TESTING.md`                                                                         |
 
@@ -106,7 +106,7 @@ Cards are assigned a `holoType` automatically by `mapHoloType()` in `cardCatalog
 The card catalog is **JSON-driven and supports multiple sets**. Card sets are defined in `SET_REGISTRY` (`src/data/cardCatalog.ts`) and their metadata is fetched at runtime from JSON files under `public/<setId>/`.
 
 - `CARD_CATALOG` is a `shallowRef<CardCatalogEntry[]>` that updates reactively when switching sets
-- `loadSetCatalog(setId)` fetches the set's JSON, filters to foil-only entries, picks the best foil variant per card number (priority: RAINBOW > non-FLAT_SILVER > FLAT_SILVER), and builds texture paths
+- `loadSetCatalog(setId)` fetches the set's JSON (the request promise is cached, so concurrent callers share one download; set JSONs are 0.8–1 MB each and are only fetched when a set or the all-set search needs them), filters to foil-only entries, picks the best foil variant per card number (priority: RAINBOW > non-FLAT_SILVER > FLAT_SILVER), and builds texture paths
 - File variant prefixes (e.g., `ph`, `std`, `mph`, `ph2`) are extracted from the JSON `longFormID` field by a set-code-agnostic regex in `extractPrefix()`
 
 Each `CardCatalogEntry` defines texture paths and shader type (relative to `public/`):
@@ -116,7 +116,7 @@ Each `CardCatalogEntry` defines texture paths and shader type (relative to `publ
 - `foil` — grayscale etched foil texture (empty string = no etch; `<setId>/etch-foils/<setId>_{NNN}_{prefix}.etch_up.webp`)
 - `holoType` — which holo shader to use (see shader selection logic above)
 
-`useCardLoader` loads all non-empty textures in parallel with error callbacks for graceful fallback on missing files. `buildCardMesh` uses `ShaderMaterial` when any effect texture is present (selecting the appropriate fragment shader based on `holoType`), otherwise falls back to `MeshBasicMaterial`. The texture cache is cleared when switching sets to free GPU memory.
+`useCardLoader` loads all non-empty textures in parallel with error callbacks for graceful fallback on missing files. In fan mode loading is staged (`useThreeScene.loadForDisplay`): `loadFronts()` brings in the fronts so the hand can appear, then `loadCards()` adds masks and etch foils in the background; entries are marked `frontOnly` meanwhile and `upgradeFanCardShader()` returns `false` until they are complete, so the activation holds on the plain card. `clearCache()` bumps a generation counter so loads that finish after a set switch are dropped. `buildCardMesh` uses `ShaderMaterial` when any effect texture is present (selecting the appropriate fragment shader based on `holoType`), otherwise falls back to `MeshBasicMaterial`. The texture cache is cleared when switching sets to free GPU memory.
 
 See `docs/CARD-SETS.md` for detailed documentation on the set system, JSON format, and how to add new sets.
 
@@ -151,23 +151,70 @@ Clicking a booster pack in the modal triggers a cinematic "tear open" sequence c
 
 The config/displayCardIds watchers in `useThreeScene` skip rebuilds during `css-anim`/`waiting-load` phases to prevent the fan intro from firing twice.
 
-**Fan ↔ single interaction**: Click a fan card to zoom into single mode. The toolbar dropdown `switchSet()` bypasses the animation entirely.
+**Fan inspect**: Click a fan card (or highlight it with the arrow keys and press Enter) to zoom it to the centre; the display mode stays `fan`. `FanAnimator` writes the zooming/zoomed card to `store.inspectedCardId` (the dock's hint line and the Foil shader page follow it). Esc or a click outside the card returns it to the hand; there is no caption or Close button over the card, the dock's hint line says how to close. Previous/next while inspecting runs the return and the next zoom side by side.
 
-**Mobile stack mode**: On mobile, pack opening enters `stack` mode instead of `fan` — 5 cards pile with visible edges, swipeable up/down to cycle. The top card flies off and reappears at the bottom. Arrow nav and slideshow buttons are hidden in stack mode. A "Browse Set" button appears in the bottom nav bar (next to "Packs") allowing the user to exit stack into single mode for browsing individual cards. The calibration panel, shader controls panel, graphics panel, and their toolbar toggle buttons (Settings, Graphics, Shader) are hidden on mobile via `v-if="!store.isMobile"`.
+**Mobile stack mode**: On mobile, pack opening enters `stack` mode instead of `fan` — 5 cards pile with visible edges, swipeable up/down to cycle. The top card flies off and reappears at the bottom. The dock's previous/next swipe the stack, and its view switch (Stack / Single on mobile) leaves stack for single mode. On mobile the Tune drawer is a bottom sheet with Look, Motion and the About link; "Your screen" and the Advanced pages are desktop-only (`v-if="!store.isMobile"`).
 
-### Hero carousel
+### Box interior
 
-On desktop startup (when no URL params override), the app enters a hero showcase carousel — a cover-flow layout with 5 visible cards from curated `HERO_SHOWCASE` entries spanning multiple sets. The center card is full-size and face-on, side cards are progressively smaller, Y-rotated, and Z-recessed. All hero cards are built once (not rebuilt on each advance); `updateCarouselTargets()` updates lerp targets and the animation loop smoothly slides cards to new positions. Auto-rotates every 4s; N/B keys rotate manually and reset the timer. Any user interaction (set change, card select, toolbar click) exits carousel via `stopHeroShowcase()`. The set and card selector dropdowns are hidden in carousel mode since the carousel spans multiple sets.
+In solid render mode `buildBoxShell` (`src/three/buildBox.ts`) builds a display case from photographed materials: oak veneer on the side walls, floor and ceiling, linen on the back wall, and a felt mat on the floor, inset from the walls. The back wall carries the set's print, faintly.
 
-### Toolbar layout
+**A room per set.** `src/data/rooms.ts` holds one `RoomTheme` per set id (`ROOMS`, with `DEFAULT_ROOM` as the 151 room and the fallback): the tint of the linen back wall, the felt mat and optionally the wood, plus the print. The print is either `'silhouettes'` (the bundled 151 pattern image) or a shape (`sparkle`, `gem`, `bolt`, `chevron`, `slash`) that `printTexture()` draws on a canvas in the room's `printColors`, cached per room. `applyRoom(scene, room, silhouettes)` recolours the existing materials (kept on `scene.userData.room`) and swaps the print in place, with no rebuild; `useThreeScene` calls it when `currentSetId` changes, which during pack opening happens behind the modal. **When adding a set, add its room to `ROOMS`** (a unit test checks every registered set has its own).
 
-The toolbar (`ToolbarButtons.vue`) uses three independently-positioned zones on desktop (CSS `display: contents` on the parent, each zone is `position: fixed`):
+- **Scans** live in `public/img/box/` (`wood`, `linen`, `felt`, each with a `-normal` map; Poly Haven, CC0, about 330 KB together) and are loaded once by `loadInteriorTextures()`. `SCANS[...].tileCm` says how many centimetres of the real surface one repeat shows, and `lining()` tiles each surface from its size, so materials keep their scale when the box changes shape. A scan that fails to load leaves its surface plainly painted.
+- **Tints:** the fabric scans are stored in neutral grey and flat-fielded (no uneven shading, so they tile cleanly even on a dark tint), and take any colour from the room's tint; the wood is natural unless a room tints it. `SCANS[...].relief` scales the normal map (the linen's is turned down so its slubs don't read as a quilt under the spotlight).
+- **Colour space:** tints go through `paint()`, which skips the sRGB conversion. The scene outputs linear values unconverted and the textures are untagged, so paint must pass through the same way to look like its hex value.
+- **Glow:** the light rig is aimed at the cards and back wall, so side walls, floor and ceiling carry part of their own colour as emissive (`GLOW`, using the scan as `emissiveMap`). `scene.userData.glowMaterials` lists them so "Dim lights" fades the glow with the lamps in `useThreeScene.animate`.
+- **Shadows:** the renderer uses `VSMShadowMap` (blurred shadow maps), and `soften()` in `buildBox.ts` gives each shadow-casting light a small 512 map blurred a few texels wide (cheap: the blur costs map area times samples), so shadows are soft shade, not dark polygons. Two lights cast: the spotlight (to the side walls and back wall), and the room's directional light (`solidDir`, from the front and above), which throws every card and prop straight back onto the mat and the back wall behind it. That second shadow is what places the cards in the box; it is kept light (`shadow.intensity`). Its shadow camera is sized from the box diagonal so it covers the whole room, including cards that come forward of the screen plane (a unit test checks this; after changing the camera's bounds call `updateProjectionMatrix()`). There are no blob shadows on the floor under the cards: the cards hang in the front third of the box, and the floor below them is behind the dock.
+- X-ray mode is unchanged.
 
-- **zone-left** (top-left): card selector, "Packs" button, display mode dropdown
-- **zone-right** (top-right): render mode, dim lights, fullscreen ⛶, settings ⚙, graphics ✨, shader ✦ (icon buttons)
-- **zone-bottom** (bottom-center): slideshow, float/anchor, share (visible in single card mode)
+**Air** (`src/three/buildAir.ts`, solid mode). Two things that tell the eye how deep the box is:
 
-On mobile, all zones collapse into a single flex-wrap container with `order`-based reflow.
+- **Depth shade** (`buildDepthShade`): one inward-facing box just inside the walls carries transparent dark gradients drawn on a canvas. The side walls, floor and ceiling darken toward the back (`DEPTH_SHADE`), and the back wall darkens a little along its edges (`EDGE_SHADE`). The side faces' UVs are rewritten to run front-to-back.
+- **Dust** (`buildDust` / `tickDust`): 90 additive point sprites that drift, wrap at the walls and brighten inside the spotlight's cone; with "Dim lights" they glow warm and evenly. `store.dustMotes` (persisted, switch in Tune → Graphics → Air) turns it off, reduced motion hides it, and it is not built on phones. three.js sizes points as if the view were 90° tall, so the sprite size is scaled by the window's focal ratio (`2 * eyeDefaultZ / screenH`) to come out in centimetres; without that the motes are under a pixel.
+
+**Props** (`src/three/buildProps.ts`, solid mode with the cards scene only). The cards use the front third of the box, so three things fill the rest at different depths, for the head-tracked view to slide past: the set's booster pack leaning in the back-left corner (a plane with the pack art from `PACK_IMAGES` in `src/data/packImages.ts`, the same map the pack modal uses; `alphaTest` cuts its silhouette, for the shadow too), a face-down deck half-way in on the right (it wears the loader's card-back texture), and two dice near the front left. They are sized from `unit`, the smallest of the box's sides, so they stay inside a phone-shaped or shallow box (a unit test checks this). `dressProps(scene, pack, cardBack)` re-textures the pack and deck in place; `useThreeScene.dressScene()` calls it together with `applyRoom` when the set changes and when the card back finishes loading. Prop materials glow like the walls and are added to `scene.userData.glowMaterials`, so "Dim lights" fades them. **When adding a set, add its pack art to `PACK_IMAGES`.**
+
+### Slideshow and highlights
+
+There is no carousel view any more (removed in favour of the slideshow; a `'carousel'` saved by an older build falls back to the fan). In single view the dock's Play button runs the slideshow (`useSceneTimers`, one step every 3s, Space toggles it). By default it plays the set's **highlights**: `store.highlightIds`, from `pickHighlights(setId, catalog)` in `src/data/highlights.ts` — the hand-picked `HIGHLIGHT_PICKS` for the set first, then its showiest foils by holo type and card number, nine at most. From a card that isn't a highlight it leads into the first one, then loops. `store.slideshowHighlights` (a switch in Tune → Look, persisted) turns that off, and the slideshow steps through every card instead. Both go through `CardNavigator` (`goTo(id)` / `navigate(dir)`), so each step gets the fade transition.
+
+### Toolbar and dock
+
+The toolbar (`ToolbarButtons.vue`) has two independently-positioned zones on desktop (CSS `display: contents` on the parent, each zone is `position: fixed`):
+
+- **zone-left** (top-left): "Pokebox" wordmark and the set button ("Set <name>"), which opens the booster pack modal. The zone is click-through except for its buttons.
+- **zone-right** (top-right): status chip, "Dim lights" / "Brighten lights" (solid render mode only), "Tune" (`#tune-toggle`), fullscreen. Labels collapse to icons on mobile.
+
+On mobile, both zones collapse into a single flex-wrap container.
+
+Everything anchored to the bottom edge lives in `App.vue`'s `.bottom-stack` (a fixed, click-through flex column), so nothing hard-codes the dock's height:
+
+- **`InstructionsModal.vue`** — the head-tracking / motion prompt card.
+- **`CardDock.vue`** — the same controls in every view: previous card, view switch (Fan / Single; Stack replaces Fan on mobile), search across all sets (loads every set catalog on first focus), share, next card. In single view it also holds the slideshow button ("Play highlights" or "Play slideshow"), and on wide screens (`.dock--side-arrows`, not while Tune is open) the previous/next buttons are fixed to the left and right of the card instead of sitting in the dock. Choosing the active Fan/Stack again deals a new hand.
+
+**Tune drawer** (`TuneDrawer.vue`) is the only settings surface. `store.tunePage` (`null` = closed, `'main'`, or an Advanced page) drives it:
+
+- **About page** (`about`, linked from the bottom of the main page, also on mobile): what Pokebox is, privacy (video stays on the device; the load-timing line only shows when `VITE_OTEL_COLLECTOR_URL` is set), credits. Keep it true when tracking, storage or telemetry change.
+- **Main page:** Look (holo intensity, box depth, card float, slideshow highlights, wireframe box = `renderMode: 'xray'`), Head tracking / Motion (status, Turn on/off, movement scale), Your screen (preset picker that writes `screenWidthCm`/`screenHeightCm`, cm sliders only for "Custom size", viewing distance), Advanced links, Reset to defaults.
+- **Advanced pages:** `position` (scene mode, card transform, lighting — defined as slider arrays in `TuneDrawer.vue`), `foil` (`ShaderControlsPanel.vue`: per-foil slider sections, a foil picker that follows the card in front, Copy settings, Reset this foil), `graphics` (`GraphicsPanel.vue`), `tracking` (smoothing, webcam offsets; `store.isPanelOpen` is true only here, which shows `VideoFeed` and `TrackingData`).
+- Every slider is a `tune/TuneSlider.vue` (label tied to the input). The shared `.tune-*` styles live unscoped in `TuneDrawer.vue`, nested under `.tune-drawer`.
+- The drawer takes Esc first (capture-phase handler), as does the pack modal. "Turn off" calls `useFaceTracking().stop()`, which releases the camera stream.
+
+Previous/next go through `store.stepCard(dir)`, which is implemented in `useThreeScene` (it needs the animators) and registered with `store.registerSceneActions()`.
+
+**Keys** (`useThreeScene.onKeydown`, ignored while typing in an input): ←/→ or B/N previous/next card, Enter inspects the highlighted fan card, Esc closes it, Space toggles the slideshow (single), `/` focuses search (`CardDock`), M merges layers (single). The eye moves with A/D, W/S and Q/E (depth), P toggles the perf overlay (`useKeyboardControls`).
+
+### Theme
+
+The interface is light and playful to match the franchise: white "menu box" panels with a navy outline on a hard drop shadow, yellow for selected and primary, blue for links, focus and sliders, red only for errors. All of it comes from the custom properties in `src/assets/app.css` (`:root`): surfaces (`--paper`, `--well`, `--hairline`), `--ink` / `--ink-soft`, colours (`--pika*`, `--blue`, `--red*`, `--amber`, `--green`), shape (`--line`, `--lift`, `--focus`, `--r-panel`, `--r-control`, `--r-inner`) and `--font` (M PLUS Rounded 1c, self-hosted in 500/700/800). Use the tokens; don't hard-code colours in components. Things that float over the scene get `border: var(--line)` plus `box-shadow: var(--lift)`; controls inside a panel sit on `--well` with a `--hairline` border. The pack modal is the one exception: a blue stage, so the packs' golden glow shows.
+
+### Accessibility conventions
+
+- Interface text is M PLUS Rounded 1c at 13–14px (16px for mobile inputs); controls are at least 44px tall with a visible `:focus-visible` outline; every slider is a `TuneSlider` so it has a label.
+- Toggles are labelled with what they will do ("Dim lights" / "Brighten lights", "Play slideshow" / "Stop slideshow").
+- **Reduced motion:** `utils/reducedMotion.ts` exposes a live `prefersReducedMotion` ref. With it on, pointer parallax travels 40% as far, and the idle float stops. `app.css` cuts CSS transitions and animations globally, so the pack-opening shake and flash finish at once (the pack state machine runs on timers, not animation events).
+- Overlays take Esc in order: pack modal and Tune drawer first (capture phase), then an inspected fan card, then the prompt card.
 
 ### State-driven rebuilds
 
@@ -195,9 +242,9 @@ The app is containerized with Docker (`Dockerfile` + `docker-compose.yml`):
 - Card assets live under `public/<setId>/{fronts,holo-masks,etch-foils}/` (one directory per set)
 - Seeded PRNG (`mulberry32`) for reproducible procedural layouts
 - MediaPipe is dynamically imported to avoid bundling the full library
-- Mobile detection (`store.isMobile`) is evaluated once in the Pinia store; on mobile, `cardDisplayMode` defaults to `'single'` and the display mode dropdown is hidden
-- Card display modes: `single` (one card), `fan` (7-card hand), `stack` (5-card swipeable pile for mobile), `carousel` (cover-flow hero showcase across multiple sets)
-- Hero carousel uses compound IDs (`setId:cardId`) and `loadHeroCatalog()` to resolve cards across different sets; compound-keyed textures are protected from `clearCache()` on set switch
+- The OpenTelemetry SDK (`src/telemetrySdk.ts`) is its own chunk, imported by `src/telemetry.ts` only when `VITE_OTEL_COLLECTOR_URL` is set; `tracer` works before it arrives (spans are no-ops until the provider registers)
+- Mobile detection (`store.isMobile`) is evaluated once in the Pinia store; on mobile, `cardDisplayMode` defaults to `'single'` and the dock's view switch offers Stack / Single
+- Card display modes: `single` (one card), `fan` (7-card hand), `stack` (5-card swipeable pile for mobile)
 
 ## Testing
 
@@ -230,7 +277,7 @@ The shader test suite (`src/shaders/__tests__/`) includes:
 3. List required uniforms in compilation test
 4. Run `bun test:shader` to verify
 5. Add uniform↔config mappings to `SHADER_UNIFORM_REGISTRY` in `src/data/shaderRegistry.ts`, defaults to `src/data/defaults.ts`, types to `AppConfig` in `src/types/`, and the fragment shader import to `buildCard.ts`
-6. Add a UI section to `ShaderControlsPanel.vue` with slider definitions for all configurable uniforms — without this, the panel shows "No controls available" when viewing cards with the new shader
+6. Add a section to the `sections` array in `ShaderControlsPanel.vue` (the Tune drawer's Foil shader page) with slider definitions for all configurable uniforms — without this, the page says the card's foil has no controls yet and the foil can't be picked
 
 **When modifying shader uniforms**:
 

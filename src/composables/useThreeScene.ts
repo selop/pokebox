@@ -7,15 +7,17 @@ import {
   DirectionalLight,
   LinearSRGBColorSpace,
   Mesh,
+  MeshStandardMaterial,
   NeutralToneMapping,
   NoToneMapping,
-  PCFSoftShadowMap,
   PerspectiveCamera,
   PointLight,
+  Points,
   Raycaster,
   Scene,
   SpotLight,
   TextureLoader,
+  VSMShadowMap,
   Vector2,
   WebGLRenderer,
 } from 'three'
@@ -27,8 +29,16 @@ import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { useAppStore } from '@/stores/app'
-import { buildBoxShell } from '@/three/buildBox'
+import {
+  applyRoom,
+  buildBoxShell,
+  loadInteriorTextures,
+  type InteriorTextures,
+} from '@/three/buildBox'
+import { roomFor } from '@/data/rooms'
 import { populateFurniture } from '@/three/buildFurniture'
+import { buildProps, dressProps, packTexture } from '@/three/buildProps'
+import { buildDepthShade, buildDust, tickDust } from '@/three/buildAir'
 import { CARD_ASPECT, buildActivationMaterial } from '@/three/buildCard'
 import { mulberry32 } from '@/three/utils'
 import { CardNavigator } from '@/three/CardNavigator'
@@ -37,15 +47,15 @@ import { CardSceneBuilder } from '@/three/CardSceneBuilder'
 import { FanAnimator } from '@/three/FanAnimator'
 import { StackAnimator } from '@/three/StackAnimator'
 import { updateShaderUniforms } from '@/three/ShaderUniformUpdater'
-import { HERO_SHOWCASE } from '@/data/heroShowcase'
-import { loadSetCatalog } from '@/data/cardCatalog'
 import { useCardLoader } from './useCardLoader'
 import { useUniformWatchers } from './useUniformWatchers'
 import { useSceneTimers } from './useSceneTimers'
 import { useMouseTilt } from './useMouseTilt'
+import { usePointerParallax } from './usePointerParallax'
 import { useSwipeGesture } from './useSwipeGesture'
 import { useGyroscope } from './useGyroscope'
 import { perfTracker } from '@/utils/perfTracker'
+import { prefersReducedMotion } from '@/utils/reducedMotion'
 
 export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   const store = useAppStore()
@@ -77,8 +87,11 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   let cardAngle = 0
   let cardLoader: ReturnType<typeof useCardLoader> | null = null
   let wallTexture: Texture | null = null
+  let interiorTextures: InteriorTextures | null = null
+  let dust: Points | null = null
   const mouseTilt = useMouseTilt()
   const gyroscope = useGyroscope()
+  const pointerParallax = usePointerParallax()
 
   // Fan raycasting state
   const raycaster = new Raycaster()
@@ -189,31 +202,60 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     }
 
     const hit = fanRaycast(e.clientX, e.clientY)
-    if (hit == null) return
+    if (hit != null) inspectFanCard(hit)
+  }
 
-    const mesh = cardMeshes.value.find((m) => m.userData.fanIndex === hit)
+  /** Zoom a fan card to the centre. Returns the mesh, or undefined if there is none. */
+  function inspectFanCard(fanIndex: number) {
+    const mesh = cardMeshes.value.find((m) => m.userData.fanIndex === fanIndex)
     if (!mesh) return
-
     // Ensure card is activated before zoom
     startCardActivation(mesh)
-
-    // Start the zoom transition
-    fanAnimator.startZoom(mesh, hit)
+    fanAnimator.startZoom(mesh, fanIndex)
   }
 
-  function onCarouselClick(e: MouseEvent) {
-    if (store.cardDisplayMode !== 'carousel' || !camera) return
-    if (e.button !== 0) return
-    mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1
-    mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1
-    raycaster.setFromCamera(mouseNDC, camera)
-    const intersects = raycaster.intersectObjects(cardMeshes.value)
-    if (intersects.length === 0) return
-    const compoundId = intersects[0]!.object.userData.cardId as string | undefined
-    if (compoundId && compoundId.includes(':')) {
-      store.selectCarouselCard(compoundId)
+  /**
+   * Previous (-1) or next (1) card in whatever view is showing. In the fan it
+   * moves the highlight along the hand, or swaps the inspected card.
+   */
+  function stepCard(dir: number) {
+    if (store.sceneMode !== 'cards') return
+    const meshes = cardMeshes.value
+    switch (store.cardDisplayMode) {
+      case 'fan': {
+        const n = meshes.length
+        if (n === 0 || isFanIntroPlaying() || fanAnimator.isZooming) return
+        const zoomed = fanAnimator.zoomedFanIndex
+        const from = zoomed ?? store.hoveredFanCard
+        const next = from === null ? (dir > 0 ? 0 : n - 1) : (from + dir + n) % n
+        if (zoomed !== null) {
+          // The two transitions run side by side: one card returns, the next comes forward
+          fanAnimator.startReturnToFan(meshes)
+          inspectFanCard(next)
+        } else {
+          lastHoveredFanIndex = next
+          store.setHoveredFanCard(next)
+          const mesh = meshes.find((m) => m.userData.fanIndex === next)
+          if (mesh) startCardActivation(mesh)
+        }
+        break
+      }
+      case 'stack':
+        if (stackAnimator.isIntroPlaying(meshes) || stackAnimator.isSwiping) return
+        stackAnimator.swipe(meshes, dir)
+        break
+      default:
+        cardNavigator.navigate(dir)
+        store.isSlideshowActive = false
     }
   }
+
+  /** Send the inspected fan card back to the hand. */
+  function closeInspect() {
+    if (store.cardDisplayMode !== 'fan' || fanAnimator.isZooming) return
+    fanAnimator.startReturnToFan(cardMeshes.value)
+  }
+  store.registerSceneActions({ stepCard })
 
   /** Click on empty box space → return to fan (desktop only). */
   function onSceneClick(e: MouseEvent) {
@@ -245,7 +287,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     renderer.setSize(window.innerWidth, window.innerHeight)
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
     renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = PCFSoftShadowMap
+    // Blurred shadow maps: wide, soft edges that read as shade rather than as dark polygons
+    renderer.shadowMap.type = VSMShadowMap
     // Linear output color space tells OutputPass to apply tone mapping only,
     // skipping linearToSRGB conversion.  Card shaders already output gamma-space
     // sRGB directly; an extra sRGB transfer would double-gamma them (milky look).
@@ -254,6 +297,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     renderer.toneMappingExposure = Math.pow(2, store.config.toneMapping.exposure)
     container.appendChild(renderer.domElement)
     mouseTilt.attach(renderer.domElement)
+    pointerParallax.attach(renderer.domElement)
     swipeGesture.attach(renderer.domElement)
 
     camera = new PerspectiveCamera(
@@ -289,8 +333,14 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     // Load grain texture for flatsilver-reverse foil surface
     cardLoader.loadGrainTexture()
 
-    // Load card-back texture
-    cardLoader.loadCardBackTexture()
+    // Load card-back texture (the deck in the box wears it too)
+    cardLoader.loadCardBackTexture().then(dressScene)
+
+    // Load the scanned wood, linen and felt that line the box
+    loadInteriorTextures().then((textures) => {
+      interiorTextures = textures
+      rebuildScene()
+    })
 
     // Load wall texture for box interior
     const textureLoader = new TextureLoader()
@@ -322,10 +372,6 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     // which triggers the displayCardIds watcher to load textures and rebuild.
     store.switchSet(store.currentSetId)
 
-    // Preload hero set JSONs (fire-and-forget) so cross-set transitions only need texture loads
-    const heroSetIds = [...new Set(HERO_SHOWCASE.map((h) => h.setId))]
-    for (const setId of heroSetIds) loadSetCatalog(setId).catch(() => {})
-
     // Also build immediately (without card textures if not ready yet)
     rebuildScene()
 
@@ -333,7 +379,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     // displayCardIds watcher never fires. Load textures explicitly to restore cards.
     const ids = store.displayCardIds
     if (ids.length > 0) {
-      cardLoader.loadCards(ids).then(() => rebuildScene())
+      loadForDisplay(ids).then(() => rebuildScene())
     }
 
     // Start render loop
@@ -345,9 +391,29 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     window.addEventListener('keydown', onKeydown)
     renderer.domElement.addEventListener('mousemove', onFanMouseMove)
     renderer.domElement.addEventListener('click', onFanClick)
-    renderer.domElement.addEventListener('click', onCarouselClick)
     renderer.domElement.addEventListener('click', onSceneClick)
     renderer.domElement.addEventListener('touchstart', onFanTouchStart)
+  }
+
+  /**
+   * Load what the current view needs before it can show `ids`. The fan only
+   * needs the fronts to appear; the masks and etch foils (two thirds of the
+   * bytes) follow in the background and each card's holo shader waits for them.
+   */
+  function loadForDisplay(ids: string[]): Promise<void> {
+    const loader = cardLoader
+    if (!loader) return Promise.resolve()
+    if (store.cardDisplayMode !== 'fan') return loader.loadCards(ids)
+    return loader.loadFronts(ids).then(() => {
+      void loader.loadCards(ids)
+    })
+  }
+
+  /** Dress the box and its props for the current set, in place. */
+  function dressScene() {
+    if (!scene) return
+    applyRoom(scene, roomFor(store.currentSetId), wallTexture)
+    dressProps(scene, packTexture(store.currentSetId), cardLoader?.getCardBackTexture() ?? null)
   }
 
   function rebuildScene() {
@@ -364,7 +430,22 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     const renderMode = store.renderMode
 
     // Build box shell
-    buildBoxShell(scene, dims, renderMode, wallTexture, store.config.lights)
+    buildBoxShell(
+      scene,
+      dims,
+      renderMode,
+      wallTexture,
+      store.config.lights,
+      interiorTextures,
+      roomFor(store.currentSetId),
+    )
+
+    // Air: shade toward the back, and dust (not on phones, where the card fills the view)
+    dust = null
+    if (renderMode === 'solid') {
+      buildDepthShade(scene, dims)
+      if (!store.isMobile) dust = buildDust(scene, dims)
+    }
 
     // Furniture mode
     if (store.sceneMode === 'furniture') {
@@ -375,7 +456,16 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     }
 
     // Card mode
+    scene.userData.props = undefined
     if (store.sceneMode === 'cards') {
+      if (renderMode === 'solid') {
+        buildProps(
+          scene,
+          dims,
+          packTexture(store.currentSetId),
+          cardLoader?.getCardBackTexture() ?? null,
+        )
+      }
       const origin = pendingIntroOrigin
       pendingIntroOrigin = null
       cardMeshes.value = cardSceneBuilder.build(scene!, cardAngle, origin)
@@ -505,47 +595,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
 
     const baseRotY = cardAngle + (store.cardTransform.rotY * Math.PI) / 180
 
-    if (store.cardDisplayMode === 'carousel') {
-      // Carousel mode: smooth slide animation — lerp each card toward its target slot
-      const peekSpeed = 1 - Math.pow(0.001, dt)
-      let frontMesh: Mesh | null = null
-      let frontAbsRotY = Infinity
-      for (const mesh of meshes) {
-        const target = mesh.userData.carouselTarget as
-          | { x: number; y: number; z: number; rotY: number; scale: number }
-          | undefined
-        if (!target) continue
-        // Lerp position
-        mesh.position.x += (target.x - mesh.position.x) * peekSpeed
-        mesh.position.y += (target.y - mesh.position.y) * peekSpeed
-        mesh.position.z += (target.z - mesh.position.z) * peekSpeed
-        // Lerp scale
-        const s = mesh.scale.x + (target.scale - mesh.scale.x) * peekSpeed
-        mesh.scale.setScalar(s)
-        // Lerp Y rotation (shortest path)
-        let rotDiff = target.rotY - mesh.rotation.y
-        while (rotDiff > Math.PI) rotDiff -= Math.PI * 2
-        while (rotDiff < -Math.PI) rotDiff += Math.PI * 2
-        mesh.rotation.y += rotDiff * peekSpeed
-        // Gentle tilt from head tracking
-        mesh.rotation.x = tilt.state.rotateX * 0.3
-        // Track front card (smallest |rotY| = closest to viewer)
-        const absRotY = Math.abs(target.rotY)
-        if (absRotY < frontAbsRotY) {
-          frontAbsRotY = absRotY
-          frontMesh = mesh
-        }
-      }
-      // Float animation on the front (prime spot) card
-      if (frontMesh) {
-        const dims = store.dimensions
-        const amp = dims.screenH * 0.001
-        frontMesh.rotation.y += Math.sin(time * 0.7) * 0.025
-        frontMesh.rotation.x += Math.sin(time * 0.9 + 0.5) * 0.01
-        frontMesh.position.x += Math.sin(time * 1.9) * amp * 1.0
-        frontMesh.position.y += Math.sin(time * 1.4 + 1.0) * amp
-      }
-    } else if (store.cardDisplayMode === 'fan') {
+    if (store.cardDisplayMode === 'fan') {
       fanAnimator.tick(meshes, time, dt, tilt.state)
     } else if (store.cardDisplayMode === 'stack') {
       stackAnimator.tick(meshes, time, dt, tilt.state)
@@ -561,8 +611,9 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     if (store.cardDisplayMode === 'fan') {
       const zoomed = fanAnimator.zoomedFanIndex
       const unzooming = fanAnimator.isUnzooming
-      // Zoom-in completed (zoomedFanIndex just went from null → non-null)
-      if (prevZoomedFanIndex === null && zoomed !== null) {
+      // Zoom-in completed (a card just arrived at the centre, from the fan or
+      // in place of the previously inspected card)
+      if (zoomed !== null && zoomed !== prevZoomedFanIndex) {
         fanDofRamp = { startTime: time, duration: 1.0, from: fanDofMaxBlur, to: store.config.dof.maxBlur }
       }
       // Unzoom started (transition just began — DOF fades during the spin-back)
@@ -594,10 +645,14 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       }
     }
 
+    // The idle float is decoration, so it yields to the "reduce motion" setting
+    const idleFloat =
+      store.cardDisplayMode === 'single' && store.isIdleFloatActive && !prefersReducedMotion.value
+
     // Idle float rotation — applied before shader uniforms so the holo effect
     // sees the card's actual tilted orientation (position offsets applied later,
     // after merge animator which does absolute position.set())
-    if (store.cardDisplayMode === 'single' && store.isIdleFloatActive) {
+    if (idleFloat) {
       for (const mesh of meshes) {
         mesh.rotation.y += Math.sin(time * 0.7) * 0.14
         mesh.rotation.x += Math.sin(time * 0.9 + 0.5) * 0.025
@@ -622,7 +677,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     mergeAnimator.tick(meshes)
 
     // Idle float position offsets — applied after merge animator (which does absolute position.set())
-    if (store.cardDisplayMode === 'single' && store.isIdleFloatActive) {
+    if (idleFloat) {
       const dims = store.dimensions
       const amp = dims.screenH * 0.012
       for (const mesh of meshes) {
@@ -648,6 +703,13 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       ambient.intensity += (targetA - ambient.intensity) * dimRate
       dirLight.intensity += (targetD - dirLight.intensity) * dimRate
       back.intensity += (targetB - back.intensity) * dimRate
+    }
+
+    // The painted surfaces' own glow dims with the lamps
+    const glows = (scene.userData.glowMaterials ?? []) as [MeshStandardMaterial, number][]
+    for (const [material, lit] of glows) {
+      material.emissiveIntensity +=
+        ((store.isDimmed ? 0.02 : lit) - material.emissiveIntensity) * dimRate
     }
 
     // Track dim transition for candle stagger timing
@@ -704,6 +766,12 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       spotlight.penumbra = store.config.lights.spotlightPenumbra
     }
 
+    // Dust is pure ambient motion, so reduced motion turns it off too
+    if (dust && spotlight) {
+      dust.visible = store.dustMotes && !prefersReducedMotion.value
+      if (dust.visible) tickDust(dust, store.dimensions, time, dt, spotlight, store.isDimmed)
+    }
+
     // Render — always through the compositor so the FBO pipeline is identical
     // whether DOF/bloom are active or not (consistent lighting).
     const dofManual = store.config.dof.enabled && store.cardDisplayMode === 'single'
@@ -751,35 +819,37 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   }
 
   function onKeydown(e: KeyboardEvent) {
-    if ((e.target as HTMLElement).tagName === 'INPUT') return
-    if (store.sceneMode !== 'cards') return
-    // Carousel mode: N/B rotate the carousel
-    if (store.cardDisplayMode === 'carousel') {
-      if (e.key === 'n') {
-        store.advanceCarousel(1)
-        sceneTimers.resetCarouselTimer()
-      } else if (e.key === 'b') {
-        store.advanceCarousel(-1)
-        sceneTimers.resetCarouselTimer()
-      }
-      return
-    }
-    // Fan mode: if zoomed, N/B returns to fan; otherwise shuffles to a new hand
-    if (store.cardDisplayMode === 'fan') {
-      if (e.key === 'n' || e.key === 'b') {
-        if (fanAnimator.zoomedFanIndex !== null) {
-          fanAnimator.startReturnToFan(cardMeshes.value)
-        } else {
-          store.randomizeSeed()
+    // Leave typing and focused controls alone (Space and Enter press buttons)
+    const tag = (e.target as HTMLElement).tagName
+    if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
+    if (store.sceneMode !== 'cards' || e.metaKey || e.ctrlKey || e.altKey) return
+    const mode = store.cardDisplayMode
+    switch (e.key) {
+      case 'ArrowRight':
+      case 'n':
+        stepCard(1)
+        break
+      case 'ArrowLeft':
+      case 'b':
+        stepCard(-1)
+        break
+      case 'Escape':
+        closeInspect()
+        break
+      case 'Enter':
+        if (tag === 'BUTTON' || mode !== 'fan' || store.hoveredFanCard === null) return
+        if (fanAnimator.zoomedFanIndex === null && !fanAnimator.isZooming && !isFanIntroPlaying()) {
+          inspectFanCard(store.hoveredFanCard)
         }
-      }
-      return
-    }
-    if (cardNavigator.handleKeydown(e)) {
-      store.isSlideshowActive = false
-      store.stopHeroShowcase()
-    } else {
-      mergeAnimator.handleKeydown(e, cardMeshes.value.length)
+        break
+      case ' ':
+        if (tag === 'BUTTON') return
+        if (mode !== 'single') return
+        store.toggleSlideshow()
+        e.preventDefault()
+        break
+      default:
+        mergeAnimator.handleKeydown(e, cardMeshes.value.length)
     }
   }
 
@@ -823,12 +893,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       store.cardTransform.rotY,
     ],
     () => {
-      if (
-        store.cardDisplayMode === 'fan' ||
-        store.cardDisplayMode === 'carousel' ||
-        store.cardDisplayMode === 'stack'
-      )
-        return
+      if (store.cardDisplayMode === 'fan' || store.cardDisplayMode === 'stack') return
       const meshes = cardMeshes.value
       if (!meshes.length) return
       const dims = store.dimensions
@@ -858,14 +923,9 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       // During pack opening, the cascade phase handles the rebuild with intro origin
       const phase = store.packOpeningPhase
       if (phase === 'css-anim' || phase === 'waiting-load') return
-      if (store.cardDisplayMode === 'carousel') {
-        const entries = store.carouselHeroCatalog.filter((e) => ids.includes(e.id))
-        cardLoader.loadHeroCards(entries).then(() => rebuildCardsOnly())
-      } else {
-        cardLoader.loadCards(ids).then(() => {
-          rebuildCardsOnly()
-        })
-      }
+      loadForDisplay(ids).then(() => {
+        rebuildCardsOnly()
+      })
     },
   )
 
@@ -883,7 +943,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
 
         // If textures are already loaded, trigger rebuild immediately
         if (cardLoader && store.displayCardIds.length > 0) {
-          cardLoader.loadCards(store.displayCardIds).then(() => {
+          loadForDisplay(store.displayCardIds).then(() => {
             rebuildCardsOnly()
           })
         }
@@ -891,19 +951,14 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     },
   )
 
-  // Watch carousel index — update slot targets on existing meshes (no rebuild)
-  watch(
-    () => store.carouselIndex,
-    () => {
-      if (store.cardDisplayMode !== 'carousel') return
-      cardSceneBuilder.updateCarouselTargets(cardMeshes.value)
-    },
-  )
+  // Each set has its own room; redress the box in place when the set changes
+  // (during pack opening this happens behind the modal)
+  watch(() => store.currentSetId, dressScene)
 
   // Register shader uniform watchers (push store config changes to shader uniforms)
   useUniformWatchers(store, cardMeshes)
 
-  // Register slideshow, carousel, and hero showcase timers
+  // Register the slideshow timer
   const sceneTimers = useSceneTimers(store, cardNavigator)
 
   function dispose() {
@@ -913,10 +968,10 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     window.removeEventListener('keydown', onKeydown)
     renderer?.domElement.removeEventListener('mousemove', onFanMouseMove)
     renderer?.domElement.removeEventListener('click', onFanClick)
-    renderer?.domElement.removeEventListener('click', onCarouselClick)
     renderer?.domElement.removeEventListener('click', onSceneClick)
     renderer?.domElement.removeEventListener('touchstart', onFanTouchStart)
     mouseTilt.detach()
+    pointerParallax.detach()
     swipeGesture.detach()
     gyroscope.stop()
     bloomPass?.dispose()
@@ -935,16 +990,12 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       getCardMeshes: () =>
         cardMeshes.value.map((m) => ({
           id: m.userData.cardId as string,
-          heroIndex: m.userData.carouselHeroIndex as number | undefined,
           fanIndex: m.userData.fanIndex as number | undefined,
           x: m.position.x,
           y: m.position.y,
           z: m.position.z,
           scaleX: m.scale.x,
           rotY: m.rotation.y,
-          target: m.userData.carouselTarget as
-            | { x: number; y: number; z: number; rotY: number; scale: number }
-            | undefined,
         })),
       getFanDofState: () => ({
         fanDofMaxBlur,

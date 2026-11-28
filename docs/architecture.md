@@ -70,7 +70,7 @@ flowchart TB
     subgraph Vue["Vue 3 App"]
         App["App.vue"]
         Store["Pinia Store<br/><small>stores/app.ts</small>"]
-        Search["CardSearch"]
+        Search["CardDock"]
         Booster["BoosterPackModal"]
         Toolbar["ToolbarButtons"]
         ShaderPanel["ShaderControlsPanel"]
@@ -89,7 +89,7 @@ flowchart TB
         Swipe["useSwipeGesture<br/><small>mobile vertical swipe</small>"]
         Fullscreen["useFullscreen"]
         UniformWatch["useUniformWatchers<br/><small>registry-driven<br/>config→uniform sync</small>"]
-        Timers["useSceneTimers<br/><small>slideshow, carousel,<br/>hero lifecycle</small>"]
+        Timers["useSceneTimers<br/><small>slideshow</small>"]
     end
 
     subgraph ThreeJS["Three.js Scene"]
@@ -113,7 +113,6 @@ flowchart TB
             Merge["MergeAnimator<br/><small>card transitions</small>"]
             FanLayout["FanLayoutBuilder"]
             StackLayout["StackLayoutBuilder"]
-            CarouselLayout["CarouselLayoutBuilder"]
         end
     end
 
@@ -126,7 +125,7 @@ flowchart TB
 
     subgraph Data["Data Layer"]
         Catalog["cardCatalog.ts<br/><small>SET_REGISTRY +<br/>loadSetCatalog()</small>"]
-        Hero["heroShowcase.ts<br/><small>cross-set hero cards</small>"]
+        Hero["highlights.ts<br/><small>a set's showiest cards</small>"]
         Defaults["defaults.ts<br/><small>DEFAULT_CONFIG,<br/>STARTUP_CARD_ID</small>"]
         AssetUrl["assetUrl()<br/><small>VITE_ASSET_BASE_URL</small>"]
         Registry["shaderRegistry.ts<br/><small>uniform↔config<br/>single source of truth</small>"]
@@ -150,7 +149,7 @@ flowchart TB
     %% User interactions
     Search -->|"selectCard(id)"| Store
     Booster -->|"switchSet(setId)"| Store
-    Toolbar -->|"display mode, slideshow<br/><small>set/card selects hidden in carousel</small>"| Store
+    Toolbar -->|"display mode, slideshow"| Store
     ShaderPanel -->|"shader uniforms"| Store
     GfxPanel -->|"tone mapping, DOF, bloom"| Store
     CalPanel -->|"lights, webcam offset"| Store
@@ -163,8 +162,7 @@ flowchart TB
 
     %% Catalog & asset loading
     Store -->|"switchSet()"| Catalog
-    Store -->|"carouselHeroCatalog"| Hero
-    Hero -->|"loadSetCatalog() per set"| Catalog
+    Store -->|"highlightIds"| Hero
     Catalog -->|"fetch JSON"| AssetUrl
     Loader -->|"load textures"| AssetUrl
     AssetUrl -->|"GET /assets/*"| Nginx
@@ -188,7 +186,6 @@ flowchart TB
     Scene -->|"dispatch"| SceneBuilder
     SceneBuilder -->|"delegates"| FanLayout
     SceneBuilder -->|"delegates"| StackLayout
-    SceneBuilder -->|"delegates"| CarouselLayout
     Scene -->|"tick()"| FanAnim
     Scene -->|"tick()"| StackAnim
     Scene -->|"tick()"| Navigator

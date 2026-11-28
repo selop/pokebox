@@ -19,6 +19,9 @@ export default defineConfig({
       manifest: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,woff,woff2}', 'assets/*.webp'],
+        // Chunks that load on demand stay out of the precache, or the service
+        // worker would download them for everyone anyway
+        globIgnores: ['**/telemetrySdk-*.js', '**/face_detection-*.js'],
         navigateFallback: 'index.html',
       },
     }),

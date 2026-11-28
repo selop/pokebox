@@ -70,21 +70,20 @@ test.describe('Fan-zoom DOF transition', () => {
   })
 
   test.beforeEach(async ({ page }) => {
-    // Navigate with set param to skip hero carousel and go straight to cards
+    // An unknown set param is ignored; the app loads its default set
     await page.goto('/?set=A1')
     await expect(page.locator('#canvas-container')).toBeVisible()
 
-    // Dismiss instructions modal
-    const startBtn = page.locator('.start-btn')
-    if (await startBtn.isVisible()) {
-      await startBtn.click()
+    // Dismiss the head-tracking prompt (it no longer blocks the scene, but keep the view clean)
+    const dismissBtn = page.locator('.instructions .dismiss-btn')
+    if (await dismissBtn.isVisible()) {
+      await dismissBtn.click()
     }
 
-    // Switch to fan mode
-    // The display mode dropdown — it's the second .toolbar-select (not .card-select)
-    const displayDropdown = page.locator('select.toolbar-select:not(.card-select)')
-    await expect(displayDropdown).toBeVisible({ timeout: 10_000 })
-    await displayDropdown.selectOption('fan')
+    // Desktop starts in fan view
+    await expect(page.locator('.view-btn[aria-pressed="true"]')).toHaveText('Fan', {
+      timeout: 10_000,
+    })
 
     // Wait for fan cards to appear (with intro animation)
     await waitForFanMeshes(page)

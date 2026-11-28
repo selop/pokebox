@@ -12,13 +12,12 @@ defineExpose({ videoEl })
 <style scoped>
 .video-feed {
   position: fixed;
-  bottom: 80%;
-  left: 90%;
+  top: 76px;
+  left: 16px;
   width: 160px;
   height: 120px;
-  border-radius: 8px;
-  border: 2px solid #00f5d4;
-  box-shadow: 0 0 20px rgba(0, 245, 212, 0.3);
+  border-radius: var(--r-control);
+  border: var(--line);
   z-index: 100;
   object-fit: cover;
   transform: scaleX(-1);

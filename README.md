@@ -34,7 +34,7 @@ Yes! I have a software engineering background but lacked the time to work on a s
 
 ### How do I use it?
 
-Just visit [pokebox.lopatkin.net](https://pokebox.lopatkin.net) in your browser — no download or installation required. When prompted, enable your camera for the full head-tracking experience, or skip it and use keyboard controls instead. The mouse can also be used to tilt the card and provoke the holo foil effect.
+Just visit [pokebox.lopatkin.net](https://pokebox.lopatkin.net) in your browser — no download or installation required. The box is live straight away: the view follows your mouse (or a drag on a touch screen). Enable your camera when prompted for the full head-tracking experience, or skip it. Browse with the dock at the bottom: previous and next (or the arrow keys), Fan or Single, a search across all sets, and in Single a slideshow of the set's highlights.
 
 ### Does it work on my phone?
 
@@ -42,15 +42,15 @@ Well, it's not the full sauce. On mobile devices, Pokebox uses your phone's gyro
 
 ### Does it need my camera? Is my video sent anywhere?
 
-The camera is **completely optional** — you can dismiss the prompt and use keyboard arrow keys to move the viewpoint or use the mouse to tile the card instead. If you do enable the camera, all face tracking runs **entirely in your browser** using [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/guide). No video or tracking data ever leaves your device.
+The camera is **completely optional** — you can dismiss the prompt and keep looking around with the mouse. If you do enable the camera, all face tracking runs **entirely in your browser** using [MediaPipe](https://ai.google.dev/edge/mediapipe/solutions/guide). No video or tracking data ever leaves your device.
 
 ### Can I share a specific card with someone?
 
-Yes. Click the "Share" button in the toolbar (or use your browser's address bar). The URL updates to include the current set and card number, so anyone opening the link will see the exact card you're viewing.
+Yes. Click "Share" in the dock at the bottom (or use your browser's address bar). The URL updates to include the current set and card number, so anyone opening the link will see the exact card you're viewing.
 
 ### The effect doesn't respond to my movement / looks wrong
 
-Open the Settings panel (gear icon) and check the **Screen** calibration — the physical screen dimensions and viewing distance should roughly match your actual setup. You can also adjust the **Tracking** sliders for sensitivity and smoothness.
+Open **Tune** (top right) and pick your screen under **Your screen** — the size and the viewing distance should roughly match your actual setup. **Movement** under Head tracking sets the sensitivity; smoothing and webcam offsets are under Advanced → Tracking fine-tuning.
 
 ### Can I add my own cards or custom scans?
 
