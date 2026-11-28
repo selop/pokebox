@@ -12,6 +12,7 @@ import {
   NoToneMapping,
   PerspectiveCamera,
   PointLight,
+  Points,
   Raycaster,
   Scene,
   SpotLight,
@@ -37,6 +38,7 @@ import {
 import { roomFor } from '@/data/rooms'
 import { populateFurniture } from '@/three/buildFurniture'
 import { buildProps, dressProps, packTexture } from '@/three/buildProps'
+import { buildDepthShade, buildDust, tickDust } from '@/three/buildAir'
 import { CARD_ASPECT, buildActivationMaterial } from '@/three/buildCard'
 import { mulberry32 } from '@/three/utils'
 import { CardNavigator } from '@/three/CardNavigator'
@@ -86,6 +88,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   let cardLoader: ReturnType<typeof useCardLoader> | null = null
   let wallTexture: Texture | null = null
   let interiorTextures: InteriorTextures | null = null
+  let dust: Points | null = null
   const mouseTilt = useMouseTilt()
   const gyroscope = useGyroscope()
   const pointerParallax = usePointerParallax()
@@ -437,6 +440,13 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       roomFor(store.currentSetId),
     )
 
+    // Air: shade toward the back, and dust (not on phones, where the card fills the view)
+    dust = null
+    if (renderMode === 'solid') {
+      buildDepthShade(scene, dims)
+      if (!store.isMobile) dust = buildDust(scene, dims)
+    }
+
     // Furniture mode
     if (store.sceneMode === 'furniture') {
       const origRandom = Math.random
@@ -754,6 +764,12 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       spotlight.target.updateMatrixWorld()
       spotlight.angle = (store.config.lights.spotlightAngle * Math.PI) / 180
       spotlight.penumbra = store.config.lights.spotlightPenumbra
+    }
+
+    // Dust is pure ambient motion, so reduced motion turns it off too
+    if (dust && spotlight) {
+      dust.visible = store.dustMotes && !prefersReducedMotion.value
+      if (dust.visible) tickDust(dust, store.dimensions, time, dt, spotlight, store.isDimmed)
     }
 
     // Render — always through the compositor so the FBO pipeline is identical

@@ -84,6 +84,8 @@ export const useAppStore = defineStore('app', () => {
     pickHighlights(currentSetId.value, CARD_CATALOG.value).map((c) => c.id),
   )
   const slideshowHighlights = ref(true)
+  /** Dust drifting in the box (Tune → Graphics). */
+  const dustMotes = ref(true)
 
   // --- Input mode ---
   const inputMode = ref<InputMode>('pointer')
@@ -422,6 +424,7 @@ export const useAppStore = defineStore('app', () => {
       isDimmed: isDimmed.value,
       isIdleFloatActive: isIdleFloatActive.value,
       slideshowHighlights: slideshowHighlights.value,
+      dustMotes: dustMotes.value,
       cardDisplayMode: cardDisplayMode.value,
       setId: currentSetId.value,
       cardId: currentCardId.value,
@@ -451,6 +454,7 @@ export const useAppStore = defineStore('app', () => {
     if (typeof saved.isIdleFloatActive === 'boolean') {
       isIdleFloatActive.value = saved.isIdleFloatActive
     }
+    if (typeof saved.dustMotes === 'boolean') dustMotes.value = saved.dustMotes
     if (typeof saved.slideshowHighlights === 'boolean') {
       slideshowHighlights.value = saved.slideshowHighlights
     }
@@ -532,6 +536,7 @@ export const useAppStore = defineStore('app', () => {
     isTrackingActive,
     isSlideshowActive,
     slideshowHighlights,
+    dustMotes,
     highlightIds,
     isDimmed,
     isIdleFloatActive,

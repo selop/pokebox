@@ -15,6 +15,7 @@ export interface PersistedState {
   isDimmed?: unknown
   isIdleFloatActive?: unknown
   slideshowHighlights?: unknown
+  dustMotes?: unknown
   cardDisplayMode?: unknown
   setId?: unknown
   cardId?: unknown

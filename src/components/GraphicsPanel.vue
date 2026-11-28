@@ -124,6 +124,14 @@ const toneMappingOptions: { value: ToneMappingAlgorithm; label: string }[] = [
   </section>
 
   <section class="tune-section">
+    <h3>Air</h3>
+    <label class="tune-row">
+      <span>Dust drifting in the light</span>
+      <input v-model="store.dustMotes" type="checkbox" role="switch" class="tune-switch" />
+    </label>
+  </section>
+
+  <section class="tune-section">
     <h3>Performance</h3>
     <label class="tune-row">
       <span>Show frame rate and timings</span>
