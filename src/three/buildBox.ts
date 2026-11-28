@@ -1,12 +1,14 @@
 import {
   AmbientLight,
   BufferGeometry,
+  Color,
   ConeGeometry,
   CylinderGeometry,
   DirectionalLight,
   MeshBasicMaterial,
   Line,
   LineDashedMaterial,
+  LinearSRGBColorSpace,
   Mesh,
   MeshStandardMaterial,
   PlaneGeometry,
@@ -21,6 +23,37 @@ import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import type { Texture } from 'three'
 import type { DerivedDimensions, LightConfig, RenderMode } from '@/types'
+
+/**
+ * The scene outputs linear values without an sRGB conversion (see the colour
+ * space note in useThreeScene), and the wall texture is untagged, so its pixel
+ * values pass straight through. Paint colours must do the same to look like
+ * their hex value on screen.
+ */
+const paint = (hex: number) => new Color().setHex(hex, LinearSRGBColorSpace)
+
+/**
+ * Solid-mode interior. Each surface has its own calm colour so the box reads
+ * as a room and the cards stand out; the wall pattern is only a faint print on
+ * the back wall.
+ */
+const INTERIOR = {
+  back: paint(0xeaf3ff),
+  side: paint(0xb5d2f6),
+  ceiling: paint(0xf7faff),
+  floor: paint(0x6dbb82),
+  /** A lighter mat lying on the floor, inset from the walls. */
+  mat: paint(0xa5dfae),
+  /** How strongly the pattern prints on the back wall (0 = plain wall). */
+  patternOpacity: 0.3,
+}
+
+/**
+ * The light rig is aimed at the cards and the back wall; side walls, floor and
+ * ceiling catch little of it. Painted flat, they would look like slate, so
+ * each carries part of its own colour as glow.
+ */
+const GLOW = { side: 0.45, floor: 0.35, ceiling: 0.55 }
 
 export function buildBoxShell(
   scene: Scene,
@@ -200,8 +233,8 @@ export function buildBoxShell(
   // always win — prevents z-fighting flicker with off-axis camera updates
   const polyOffset = !isSolid
   const backWallMat = new MeshStandardMaterial({
-    ...(wallTexture ? { map: wallTexture } : {}),
-    color: wallTexture ? 0xffffff : isSolid ? 0xdde4f0 : 0x112244,
+    ...(wallTexture && !isSolid ? { map: wallTexture } : {}),
+    color: isSolid ? INTERIOR.back : wallTexture ? 0xffffff : 0x112244,
     emissive: isSolid ? 0x334455 : 0x000000,
     emissiveIntensity: isSolid ? 0.3 : 0,
     roughness: 0.9,
@@ -213,8 +246,10 @@ export function buildBoxShell(
   })
 
   const sideWallMat = new MeshStandardMaterial({
-    ...(wallTexture ? { map: wallTexture } : {}),
-    color: wallTexture ? 0xffffff : isSolid ? 0x5b7faa : 0x112244,
+    ...(wallTexture && !isSolid ? { map: wallTexture } : {}),
+    color: isSolid ? INTERIOR.side : wallTexture ? 0xffffff : 0x112244,
+    emissive: isSolid ? INTERIOR.side : 0x000000,
+    emissiveIntensity: isSolid ? GLOW.side : 0,
     roughness: 1,
     transparent: !isSolid,
     opacity: isSolid ? 1.0 : 0.06,
@@ -224,9 +259,11 @@ export function buildBoxShell(
   })
 
   const floorMat = new MeshStandardMaterial({
-    ...(wallTexture ? { map: wallTexture } : {}),
-    color: wallTexture ? 0xffffff : isSolid ? 0x4a6a8a : 0x112244,
-    roughness: isSolid ? 0.7 : 0.95,
+    ...(wallTexture && !isSolid ? { map: wallTexture } : {}),
+    color: isSolid ? INTERIOR.floor : wallTexture ? 0xffffff : 0x112244,
+    emissive: isSolid ? INTERIOR.floor : 0x000000,
+    emissiveIntensity: isSolid ? GLOW.floor : 0,
+    roughness: isSolid ? 0.9 : 0.95,
     transparent: !isSolid,
     opacity: isSolid ? 1.0 : 0.15,
     polygonOffset: polyOffset,
@@ -235,8 +272,10 @@ export function buildBoxShell(
   })
 
   const ceilingMat = new MeshStandardMaterial({
-    ...(wallTexture ? { map: wallTexture } : {}),
-    color: wallTexture ? 0xffffff : isSolid ? 0xd0d8e8 : 0x112244,
+    ...(wallTexture && !isSolid ? { map: wallTexture } : {}),
+    color: isSolid ? INTERIOR.ceiling : wallTexture ? 0xffffff : 0x112244,
+    emissive: isSolid ? INTERIOR.ceiling : 0x000000,
+    emissiveIntensity: isSolid ? GLOW.ceiling : 0,
     roughness: 0.9,
     transparent: true,
     opacity: isSolid ? 0.85 : 0.04,
@@ -299,6 +338,46 @@ export function buildBoxShell(
   })
 
   if (isSolid) {
+    // The pattern as a faint print over the back wall's own colour
+    if (wallTexture) {
+      const print = new Mesh(
+        new PlaneGeometry(screenW, screenH),
+        new MeshStandardMaterial({
+          map: wallTexture,
+          transparent: true,
+          opacity: INTERIOR.patternOpacity,
+          roughness: 0.9,
+          depthWrite: false,
+        }),
+      )
+      print.position.set(0, 0, -boxD + 0.02)
+      print.receiveShadow = true
+      scene.add(print)
+    }
+
+    // A mat on the floor, leaving a darker border along the walls
+    const mat = new Mesh(
+      new PlaneGeometry(screenW * 0.86, boxD * 0.8),
+      new MeshStandardMaterial({
+        color: INTERIOR.mat,
+        emissive: INTERIOR.mat,
+        emissiveIntensity: GLOW.floor,
+        roughness: 0.95,
+      }),
+    )
+    mat.rotation.x = -Math.PI / 2
+    mat.position.set(0, -hh + 0.02, -boxD / 2)
+    mat.receiveShadow = true
+    scene.add(mat)
+
+    // "Dim lights" fades these glows out along with the lamps (see useThreeScene.animate)
+    scene.userData.glowMaterials = [
+      [sideWallMat, GLOW.side],
+      [floorMat, GLOW.floor],
+      [mat.material, GLOW.floor],
+      [ceilingMat, GLOW.ceiling],
+    ]
+
     const ambientI = lights?.ambientIntensity ?? 0.4
     const dirI = lights?.directionalIntensity ?? 2.4
     const backI = lights?.backlightIntensity ?? 1.6

@@ -7,6 +7,7 @@ import {
   DirectionalLight,
   LinearSRGBColorSpace,
   Mesh,
+  MeshStandardMaterial,
   NeutralToneMapping,
   NoToneMapping,
   PCFSoftShadowMap,
@@ -653,6 +654,13 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       ambient.intensity += (targetA - ambient.intensity) * dimRate
       dirLight.intensity += (targetD - dirLight.intensity) * dimRate
       back.intensity += (targetB - back.intensity) * dimRate
+    }
+
+    // The painted surfaces' own glow dims with the lamps
+    const glows = (scene.userData.glowMaterials ?? []) as [MeshStandardMaterial, number][]
+    for (const [material, lit] of glows) {
+      material.emissiveIntensity +=
+        ((store.isDimmed ? 0.02 : lit) - material.emissiveIntensity) * dimRate
     }
 
     // Track dim transition for candle stagger timing
