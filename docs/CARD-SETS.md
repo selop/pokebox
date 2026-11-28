@@ -138,6 +138,8 @@ Fields:
 | `label` | Set name shown on the toolbar's set button, in the card caption and in search results |
 | `jsonFile` | Path to JSON metadata file, relative to `public/` |
 
+Then give the set its room in `ROOMS` in `src/data/rooms.ts`: the tint of the back wall and the floor mat, and the print on the back wall (a shape drawn in the colours you list). Take the colours from the set's booster pack. A set without an entry gets the 151 room, and a unit test fails until it has its own.
+
 ### 3. Handle Prefix Mapping (if needed)
 
 If the JSON `longFormID` uses a prefix that doesn't match the actual filenames (e.g., JSON says `sph` but files use `mph`), add a mapping in `extractPrefix` / the mask prefix logic in `loadSetCatalog`:

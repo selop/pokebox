@@ -28,7 +28,13 @@ import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { useAppStore } from '@/stores/app'
-import { buildBoxShell, loadInteriorTextures, type InteriorTextures } from '@/three/buildBox'
+import {
+  applyRoom,
+  buildBoxShell,
+  loadInteriorTextures,
+  type InteriorTextures,
+} from '@/three/buildBox'
+import { roomFor } from '@/data/rooms'
 import { populateFurniture } from '@/three/buildFurniture'
 import { CARD_ASPECT, buildActivationMaterial } from '@/three/buildCard'
 import { mulberry32 } from '@/three/utils'
@@ -412,7 +418,15 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     const renderMode = store.renderMode
 
     // Build box shell
-    buildBoxShell(scene, dims, renderMode, wallTexture, store.config.lights, interiorTextures)
+    buildBoxShell(
+      scene,
+      dims,
+      renderMode,
+      wallTexture,
+      store.config.lights,
+      interiorTextures,
+      roomFor(store.currentSetId),
+    )
 
     // Furniture mode
     if (store.sceneMode === 'furniture') {
@@ -900,6 +914,15 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
           })
         }
       }
+    },
+  )
+
+  // Each set has its own room; redress the box in place when the set changes
+  // (during pack opening this happens behind the modal)
+  watch(
+    () => store.currentSetId,
+    (setId) => {
+      if (scene) applyRoom(scene, roomFor(setId), wallTexture)
     },
   )
 
