@@ -13,6 +13,12 @@ import type {
   TrackingError,
 } from '@/types'
 import { readTrackingPref } from '@/utils/trackingPrefs'
+import {
+  loadPersistedState,
+  mergeKnown,
+  savePersistedState,
+  type PersistedState,
+} from '@/utils/persistedState'
 import { CARD_DEFAULTS, DEFAULT_CARD, DEFAULT_CONFIG, STARTUP_CARD_ID } from '@/data/defaults'
 import { CARD_CATALOG, loadSetCatalog, SET_REGISTRY } from '@/data/cardCatalog'
 import { mulberry32 } from '@/three/utils'
@@ -431,6 +437,93 @@ export const useAppStore = defineStore('app', () => {
   }
 
   /** Build a shareable URL for the current card/set. */
+  // --- Persistence & address bar ---
+  let persistenceEnabled = false
+  let saveTimer: ReturnType<typeof setTimeout> | null = null
+
+  function snapshot(): PersistedState {
+    return {
+      config,
+      cardTransform,
+      renderMode: renderMode.value,
+      isDimmed: isDimmed.value,
+      isIdleFloatActive: isIdleFloatActive.value,
+      cardDisplayMode: cardDisplayMode.value,
+      setId: currentSetId.value,
+      cardId: currentCardId.value,
+    }
+  }
+
+  function saveNow() {
+    if (saveTimer) {
+      clearTimeout(saveTimer)
+      saveTimer = null
+    }
+    savePersistedState(snapshot())
+  }
+
+  function scheduleSave() {
+    if (saveTimer) clearTimeout(saveTimer)
+    saveTimer = setTimeout(saveNow, 300)
+  }
+
+  function restore(saved: PersistedState) {
+    mergeKnown(config, saved.config)
+    mergeKnown(cardTransform, saved.cardTransform)
+    if (saved.renderMode === 'xray' || saved.renderMode === 'solid') {
+      renderMode.value = saved.renderMode
+    }
+    if (typeof saved.isDimmed === 'boolean') isDimmed.value = saved.isDimmed
+    if (typeof saved.isIdleFloatActive === 'boolean') {
+      isIdleFloatActive.value = saved.isIdleFloatActive
+    }
+    // Mobile always starts in single/stack; carousel needs its own setup, so
+    // only the two plain desktop views are brought back
+    if (!isMobile && (saved.cardDisplayMode === 'fan' || saved.cardDisplayMode === 'single')) {
+      cardDisplayMode.value = saved.cardDisplayMode
+    }
+    // A shared link (?set=…&card=…) wins over the saved position
+    if (
+      !urlParams.setId &&
+      typeof saved.setId === 'string' &&
+      SET_REGISTRY.some((s) => s.id === saved.setId)
+    ) {
+      currentSetId.value = saved.setId
+    }
+    if (
+      !urlParams.cardId &&
+      typeof saved.cardId === 'string' &&
+      saved.setId === currentSetId.value
+    ) {
+      currentCardId.value = saved.cardId
+    }
+  }
+
+  /** Keep ?set=…&card=… in the address bar in step with what's shown. */
+  function syncUrl() {
+    const url = new URL(window.location.href)
+    url.searchParams.set('set', currentSetId.value)
+    url.searchParams.set('card', currentCardId.value)
+    if (url.href !== window.location.href) {
+      window.history.replaceState(window.history.state, '', url)
+    }
+  }
+
+  /**
+   * Restore saved settings and start saving changes. Called once from App
+   * before the scene initialises, so unit tests that create the store
+   * directly never read or write localStorage.
+   */
+  function enablePersistence() {
+    if (persistenceEnabled) return
+    persistenceEnabled = true
+    const saved = loadPersistedState()
+    if (saved) restore(saved)
+    watch(snapshot, scheduleSave, { deep: true })
+    watch([currentSetId, currentCardId], syncUrl, { immediate: true })
+    window.addEventListener('pagehide', saveNow)
+  }
+
   function shareUrl() {
     const url = new URL(window.location.origin + window.location.pathname)
     url.searchParams.set('set', currentSetId.value)
@@ -506,5 +599,6 @@ export const useAppStore = defineStore('app', () => {
     selectFanCard,
     selectCarouselCard,
     shareUrl,
+    enablePersistence,
   }
 })

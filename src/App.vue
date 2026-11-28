@@ -18,6 +18,8 @@ import { useAppStore } from './stores/app'
 import { readTrackingPref, writeTrackingPref } from './utils/trackingPrefs'
 
 const store = useAppStore()
+// Bring back saved settings and position before the scene initialises
+store.enablePersistence()
 
 const videoFeedRef = ref<InstanceType<typeof VideoFeed> | null>(null)
 const videoElRef = ref<HTMLVideoElement | null>(null)
