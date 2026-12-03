@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { setActivePinia, createPinia } from 'pinia'
-import { useAppStore } from '@/stores/app'
+import { readUrlParams, useAppStore, writeUrlParams } from '@/stores/app'
 import { SET_REGISTRY } from '@/data/cardCatalog'
 import { loadPersistedState, mergeKnown, savePersistedState } from '@/utils/persistedState'
 
@@ -116,5 +116,106 @@ describe('store persistence', () => {
     const saved = loadPersistedState()!
     expect(saved.isDimmed).toBe(true)
     expect((saved.config as { screenWidthCm: number }).screenWidthCm).toBe(50)
+  })
+})
+
+describe('binder address bar', () => {
+  // A stand-in localStorage: this jsdom has none
+  beforeEach(() => {
+    const data = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => data.get(k) ?? null,
+      setItem: (k: string, v: string) => void data.set(k, v),
+      removeItem: (k: string) => void data.delete(k),
+      clear: () => data.clear(),
+    })
+    window.history.replaceState(null, '', '/')
+    setActivePinia(createPinia())
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const state = (over: Partial<Parameters<typeof writeUrlParams>[1]> = {}) => ({
+    setId: 'sv3-5_en',
+    cardId: '025',
+    mode: 'binder' as const,
+    page: 2,
+    inspected: null,
+    ...over,
+  })
+
+  it('reads view=binder and a 1-based page, ignoring nonsense', () => {
+    expect(readUrlParams('?view=binder&set=sv3-5_en&page=3')).toMatchObject({
+      setId: 'sv3-5_en',
+      view: 'binder',
+      page: 2,
+      cardId: null,
+    })
+    expect(readUrlParams('?view=binder&page=0')).toMatchObject({ view: 'binder', page: null })
+    expect(readUrlParams('?view=binder&page=x')).toMatchObject({ page: null })
+    expect(readUrlParams('?view=carousel&card=025')).toMatchObject({ view: null, cardId: '025' })
+  })
+
+  it('writes the page in the binder, the card only while one is inspected', () => {
+    const url = (s: ReturnType<typeof state>) =>
+      Object.fromEntries(writeUrlParams(new URL('https://x/?card=001'), s).searchParams)
+    expect(url(state())).toEqual({ set: 'sv3-5_en', view: 'binder', page: '3' })
+    expect(url(state({ inspected: '025' }))).toEqual({
+      set: 'sv3-5_en',
+      view: 'binder',
+      page: '3',
+      card: '025',
+    })
+    // Leaving the binder drops view and page
+    const back = writeUrlParams(
+      new URL('https://x/?view=binder&page=3&set=sv3-5_en'),
+      state({ mode: 'fan' }),
+    )
+    expect(Object.fromEntries(back.searchParams)).toEqual({ set: 'sv3-5_en', card: '025' })
+  })
+
+  it('opens the binder from a link and keeps it in the address bar and the share link', async () => {
+    window.history.replaceState(null, '', '/?view=binder&set=sv3-5_en&page=3')
+    const store = useAppStore()
+    store.enablePersistence()
+    expect(store.cardDisplayMode).toBe('binder')
+    expect(store.binderPage).toBe(2)
+    expect(store.binderOpenCardId).toBeNull()
+    let params = new URLSearchParams(window.location.search)
+    expect(params.get('view')).toBe('binder')
+    expect(params.get('page')).toBe('3')
+    expect(params.has('card')).toBe(false)
+
+    store.inspectedCardId = '020'
+    await nextTick()
+    params = new URLSearchParams(new URL(store.shareUrl()).search)
+    expect(Object.fromEntries(params)).toEqual({
+      set: 'sv3-5_en',
+      view: 'binder',
+      page: '3',
+      card: '020',
+    })
+
+    store.inspectedCardId = null
+    store.cardDisplayMode = 'single'
+    await nextTick()
+    params = new URLSearchParams(window.location.search)
+    expect(params.has('view')).toBe(false)
+    expect(params.has('page')).toBe(false)
+    expect(params.get('card')).toBe(store.currentCardId)
+  })
+
+  it('asks the binder to open a linked card', () => {
+    window.history.replaceState(null, '', '/?view=binder&set=sv3-5_en&card=042')
+    const store = useAppStore()
+    expect(store.cardDisplayMode).toBe('binder')
+    expect(store.binderOpenCardId).toBe('042')
+  })
+
+  it('comes back to the binder and its page after a reload', () => {
+    savePersistedState({ cardDisplayMode: 'binder', binderPage: 4 })
+    const store = useAppStore()
+    store.enablePersistence()
+    expect(store.cardDisplayMode).toBe('binder')
+    expect(store.binderPage).toBe(4)
   })
 })

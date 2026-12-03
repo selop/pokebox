@@ -24,16 +24,47 @@ import { CARD_DEFAULTS, DEFAULT_CARD, DEFAULT_CONFIG, STARTUP_CARD_ID } from '@/
 import { CARD_CATALOG, loadSetCatalog, SET_REGISTRY } from '@/data/cardCatalog'
 import { mulberry32 } from '@/three/utils'
 import { pickHighlights } from '@/data/highlights'
+import { pageOf, viewIds, viewStart } from '@/data/binderPages'
 
-/** Read URL search params to override initial set/card selection. */
-function readUrlParams() {
-  const params = new URLSearchParams(window.location.search)
+/**
+ * Read URL search params to override the initial set/card selection:
+ * `?set=…&card=…`, and for the binder `view=binder&page=<n>` (1-based).
+ */
+export function readUrlParams(search = window.location.search) {
+  const params = new URLSearchParams(search)
   const set = params.get('set')
   const card = params.get('card')
+  const page = Number.parseInt(params.get('page') ?? '', 10)
   return {
     setId: set && SET_REGISTRY.some((s) => s.id === set) ? set : null,
     cardId: card ?? null,
+    view: params.get('view') === 'binder' ? ('binder' as const) : null,
+    /** 0-based; null when absent or not a positive number. */
+    page: Number.isFinite(page) && page >= 1 ? page - 1 : null,
   }
+}
+
+/**
+ * The address bar for what's shown: always the set; in the binder its page
+ * (1-based) and the card only while one is inspected; elsewhere the card.
+ */
+export function writeUrlParams(
+  url: URL,
+  state: { setId: string; cardId: string; mode: CardDisplayMode; page: number; inspected: string | null },
+): URL {
+  const p = url.searchParams
+  p.set('set', state.setId)
+  if (state.mode === 'binder') {
+    p.set('view', 'binder')
+    p.set('page', String(state.page + 1))
+    if (state.inspected) p.set('card', state.inspected)
+    else p.delete('card')
+  } else {
+    p.delete('view')
+    p.delete('page')
+    p.set('card', state.cardId)
+  }
+  return url
 }
 
 export const useAppStore = defineStore('app', () => {
@@ -67,7 +98,18 @@ export const useAppStore = defineStore('app', () => {
   const sceneMode = ref<SceneMode>('cards')
   const renderMode = ref<RenderMode>('solid')
   const currentCardId = ref(urlParams.cardId ?? STARTUP_CARD_ID)
-  const cardDisplayMode = ref<CardDisplayMode>(isMobile ? 'single' : 'fan')
+  const cardDisplayMode = ref<CardDisplayMode>(
+    urlParams.view ?? (isMobile ? 'single' : 'fan'),
+  )
+  /** First page of the binder view (spread-aligned on desktop), 0-based. */
+  const binderPage = ref(urlParams.page ?? 0)
+  /**
+   * A card the binder should open and inspect once the catalog is in (a deep
+   * link or a search result); useThreeScene takes it.
+   */
+  const binderOpenCardId = ref<string | null>(
+    urlParams.view === 'binder' ? urlParams.cardId : null,
+  )
   const sceneSeed = ref(Date.now())
 
   // --- Fan state ---
@@ -243,6 +285,15 @@ export const useAppStore = defineStore('app', () => {
       return stackCardIds.value
     }
 
+    // Binder — the visible page or spread (neighbours preload as thumbnails)
+    if (cardDisplayMode.value === 'binder') {
+      return viewIds(
+        catalog.map((c) => c.id),
+        binderPage.value,
+        isMobile,
+      )
+    }
+
     // Single mode — just the current card
     const idx = catalog.findIndex((c) => c.id === currentCardId.value)
     const validIdx = idx >= 0 ? idx : 0
@@ -303,6 +354,8 @@ export const useAppStore = defineStore('app', () => {
     setLoading.value = true
     try {
       clearCacheFn?.()
+      // Another set's binder opens at its first page
+      if (setId !== currentSetId.value) binderPage.value = 0
       currentSetId.value = setId
       const catalog = await loadSetCatalog(setId)
       const keepCurrent = catalog.some((c) => c.id === currentCardId.value)
@@ -405,11 +458,26 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** Show one card from any set in single view (a search result). */
+  /**
+   * Show one card from any set (a search result): in single view, or in the
+   * binder, open at the card's page with the card taken out.
+   */
   async function goToCard(setId: string, cardId: string) {
     await switchSet(setId)
     currentCardId.value = cardId
-    cardDisplayMode.value = 'single'
+    if (cardDisplayMode.value === 'binder') {
+      openBinderAt(cardId)
+    } else {
+      cardDisplayMode.value = 'single'
+    }
+  }
+
+  /** Turn the binder to the page holding `cardId` and ask the scene to inspect it. */
+  function openBinderAt(cardId: string) {
+    const ids = CARD_CATALOG.value.map((c) => c.id)
+    const page = pageOf(ids, cardId)
+    if (page >= 0) binderPage.value = viewStart(page, ids.length, isMobile)
+    binderOpenCardId.value = cardId
   }
 
   // --- Persistence & address bar ---
@@ -426,6 +494,7 @@ export const useAppStore = defineStore('app', () => {
       slideshowHighlights: slideshowHighlights.value,
       dustMotes: dustMotes.value,
       cardDisplayMode: cardDisplayMode.value,
+      binderPage: binderPage.value,
       setId: currentSetId.value,
       cardId: currentCardId.value,
     }
@@ -458,10 +527,21 @@ export const useAppStore = defineStore('app', () => {
     if (typeof saved.slideshowHighlights === 'boolean') {
       slideshowHighlights.value = saved.slideshowHighlights
     }
-    // Mobile always starts in single; desktop comes back in the view it was left in
-    // (a 'carousel' saved by an older build falls back to the default)
-    if (!isMobile && (saved.cardDisplayMode === 'fan' || saved.cardDisplayMode === 'single')) {
-      cardDisplayMode.value = saved.cardDisplayMode
+    // Mobile starts in single unless it was left in the binder; desktop comes back
+    // in the view it was left in (a 'carousel' saved by an older build falls back
+    // to the default). A shared link's view wins.
+    if (!urlParams.view) {
+      if (saved.cardDisplayMode === 'binder') {
+        cardDisplayMode.value = 'binder'
+      } else if (
+        !isMobile &&
+        (saved.cardDisplayMode === 'fan' || saved.cardDisplayMode === 'single')
+      ) {
+        cardDisplayMode.value = saved.cardDisplayMode
+      }
+    }
+    if (urlParams.page === null && typeof saved.binderPage === 'number' && saved.binderPage >= 0) {
+      binderPage.value = Math.floor(saved.binderPage)
     }
     // A shared link (?set=…&card=…) wins over the saved position
     if (
@@ -480,11 +560,19 @@ export const useAppStore = defineStore('app', () => {
     }
   }
 
-  /** Keep ?set=…&card=… in the address bar in step with what's shown. */
+  function urlState() {
+    return {
+      setId: currentSetId.value,
+      cardId: currentCardId.value,
+      mode: cardDisplayMode.value,
+      page: binderPage.value,
+      inspected: inspectedCardId.value,
+    }
+  }
+
+  /** Keep ?set=…&card=… (or the binder's view and page) in the address bar in step with what's shown. */
   function syncUrl() {
-    const url = new URL(window.location.href)
-    url.searchParams.set('set', currentSetId.value)
-    url.searchParams.set('card', currentCardId.value)
+    const url = writeUrlParams(new URL(window.location.href), urlState())
     if (url.href !== window.location.href) {
       window.history.replaceState(window.history.state, '', url)
     }
@@ -501,16 +589,16 @@ export const useAppStore = defineStore('app', () => {
     const saved = loadPersistedState()
     if (saved) restore(saved)
     watch(snapshot, scheduleSave, { deep: true })
-    watch([currentSetId, currentCardId], syncUrl, { immediate: true })
+    watch([currentSetId, currentCardId, cardDisplayMode, binderPage, inspectedCardId], syncUrl, {
+      immediate: true,
+    })
     window.addEventListener('pagehide', saveNow)
   }
 
   /** Build a shareable URL for the current card/set. */
   function shareUrl() {
     const url = new URL(window.location.origin + window.location.pathname)
-    url.searchParams.set('set', currentSetId.value)
-    url.searchParams.set('card', currentCardId.value)
-    return url.toString()
+    return writeUrlParams(url, urlState()).toString()
   }
 
   return {
@@ -523,6 +611,9 @@ export const useAppStore = defineStore('app', () => {
     renderMode,
     currentCardId,
     cardDisplayMode,
+    binderPage,
+    binderOpenCardId,
+    openBinderAt,
     hoveredFanCard,
     inspectedCardId,
     fanCardIds,

@@ -17,6 +17,7 @@ export interface PersistedState {
   slideshowHighlights?: unknown
   dustMotes?: unknown
   cardDisplayMode?: unknown
+  binderPage?: unknown
   setId?: unknown
   cardId?: unknown
 }
