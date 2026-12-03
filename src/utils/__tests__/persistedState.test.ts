@@ -218,4 +218,15 @@ describe('binder address bar', () => {
     expect(store.cardDisplayMode).toBe('binder')
     expect(store.binderPage).toBe(4)
   })
+
+  it('shows the card of a plain share link to someone who left the binder open', () => {
+    savePersistedState({ cardDisplayMode: 'binder', binderPage: 4, setId: 'sv8-5_en' })
+    window.history.replaceState(null, '', '/?set=sv3-5_en&card=042')
+    const store = useAppStore()
+    store.enablePersistence()
+    expect(store.cardDisplayMode).toBe('binder')
+    expect(store.binderOpenCardId).toBe('042')
+    // The saved page belonged to another set
+    expect(store.binderPage).toBe(0)
+  })
 })

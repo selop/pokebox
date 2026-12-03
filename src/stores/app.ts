@@ -529,10 +529,12 @@ export const useAppStore = defineStore('app', () => {
     }
     // Mobile starts in single unless it was left in the binder; desktop comes back
     // in the view it was left in (a 'carousel' saved by an older build falls back
-    // to the default). A shared link's view wins.
+    // to the default). A shared link's view wins; a plain card link (?set=…&card=…)
+    // opened by someone left in the binder opens the card's page and takes it out.
     if (!urlParams.view) {
       if (saved.cardDisplayMode === 'binder') {
         cardDisplayMode.value = 'binder'
+        if (urlParams.cardId) binderOpenCardId.value = urlParams.cardId
       } else if (
         !isMobile &&
         (saved.cardDisplayMode === 'fan' || saved.cardDisplayMode === 'single')
@@ -540,7 +542,12 @@ export const useAppStore = defineStore('app', () => {
         cardDisplayMode.value = saved.cardDisplayMode
       }
     }
-    if (urlParams.page === null && typeof saved.binderPage === 'number' && saved.binderPage >= 0) {
+    if (
+      urlParams.page === null &&
+      (!urlParams.setId || urlParams.setId === saved.setId) &&
+      typeof saved.binderPage === 'number' &&
+      saved.binderPage >= 0
+    ) {
       binderPage.value = Math.floor(saved.binderPage)
     }
     // A shared link (?set=…&card=…) wins over the saved position

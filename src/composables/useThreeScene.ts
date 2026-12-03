@@ -226,8 +226,9 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     const ids = CARD_CATALOG.value.map((c) => c.id)
     if (ids.length === 0) return
     const open = store.binderOpenCardId
+    // A linked card this set doesn't have is dropped, not kept for the next set
+    if (open) store.binderOpenCardId = null
     if (open && pageOf(ids, open) >= 0) {
-      store.binderOpenCardId = null
       store.binderPage = viewStart(pageOf(ids, open), ids.length, store.isMobile)
       binderAnimator.refresh()
       binderAnimator.inspect(open)
@@ -412,7 +413,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     // Register cache clear callback with the store
     store.registerCacheClear(() => {
       // Drop the binder's held card and empty its pockets before their textures go
-      binderAnimator.reset()
+      // (only in the binder: elsewhere the card list belongs to the fan, stack or single card)
+      if (store.cardDisplayMode === 'binder') binderAnimator.reset()
       cardLoader?.clearCache()
       binderAnimator.refresh()
     })

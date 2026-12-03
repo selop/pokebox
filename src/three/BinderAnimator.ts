@@ -123,8 +123,10 @@ export class BinderAnimator {
       parts.leaf.group.visible = false
       parts.highlight.removeFromParent()
     }
-    // Keep the full textures: the next view may be loading the same card
-    for (const c of [this.active, ...this.returning]) if (c) this.disposeCard(c, false)
+    // Keep the held card's full textures (it is taken out again after the rebuild);
+    // the ones on their way back are done with
+    if (this.active) this.disposeCard(this.active, false)
+    for (const c of this.returning) if (c.id !== this.active?.id) this.disposeCard(c)
     this.active = null
     this.returning = []
     this._highlightId = null
@@ -306,7 +308,11 @@ export class BinderAnimator {
 
     // The full front, mask and etch foil, then the card's own holo shader
     void loader.loadCards([id]).then(() => {
-      if (this.active?.mesh !== mesh && !this.returning.some((c) => c.mesh === mesh)) return
+      if (this.active?.mesh !== mesh && !this.returning.some((c) => c.mesh === mesh)) {
+        // Put back or stepped past before the load finished: free what just arrived
+        if (this.active?.id !== id) loader.release(id)
+        return
+      }
       this.cardSceneBuilder.upgradeFanCardShader(mesh)
     })
   }

@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { CARD_CATALOG, cardName, loadSetCatalog, SET_REGISTRY } from '@/data/cardCatalog'
-import { viewLabel } from '@/data/binderPages'
+import { pageCount, stepView, viewLabel, viewStart } from '@/data/binderPages'
 import type { CardDisplayMode } from '@/types'
 
 // The one set of browsing controls, the same in every view: previous card,
@@ -22,6 +22,18 @@ const views = computed<{ value: CardDisplayMode; label: string }[]>(() => [
 const inBinder = computed(() => store.cardDisplayMode === 'binder')
 const pageLabel = computed(() =>
   viewLabel(store.binderPage, CARD_CATALOG.value.length, store.isMobile),
+)
+// In the binder, previous/next say so when the first or last page is open
+const binderAtEnd = (dir: number) => {
+  if (!inBinder.value || store.inspectedCardId) return false
+  const n = CARD_CATALOG.value.length
+  return stepView(store.binderPage, dir, n, store.isMobile) === viewStart(store.binderPage, n, store.isMobile)
+}
+const atFirst = computed(() => binderAtEnd(-1))
+const atLast = computed(() => binderAtEnd(1))
+const shortPageLabel = computed(
+  () =>
+    `${viewStart(store.binderPage, CARD_CATALOG.value.length, true) + 1}/${pageCount(CARD_CATALOG.value.length)}`,
 )
 const prevLabel = computed(() =>
   !inBinder.value || store.inspectedCardId ? 'Previous card' : 'Previous page',
@@ -225,6 +237,7 @@ const slideshowLabel = computed(
       <button
         class="dock-btn dock-btn--icon dock-prev"
         :aria-label="prevLabel"
+        :aria-disabled="atFirst || undefined"
         @mousedown.prevent
         @click="store.stepCard(-1)"
       >
@@ -246,7 +259,10 @@ const slideshowLabel = computed(
         </button>
       </div>
 
-      <p v-if="inBinder" class="page-label" aria-live="polite">{{ pageLabel }}</p>
+      <p v-if="inBinder" class="page-label" aria-live="polite">
+        <span :class="{ 'visually-hidden': store.isMobile }">{{ pageLabel }}</span>
+        <span v-if="store.isMobile" aria-hidden="true">{{ shortPageLabel }}</span>
+      </p>
 
       <div ref="searchRef" class="search">
         <div
@@ -326,6 +342,7 @@ const slideshowLabel = computed(
       <button
         class="dock-btn dock-btn--icon dock-next"
         :aria-label="nextLabel"
+        :aria-disabled="atLast || undefined"
         @mousedown.prevent
         @click="store.stepCard(1)"
       >
@@ -441,9 +458,23 @@ button:focus-visible {
 
 .page-label {
   margin: 0;
+  font-variant-numeric: tabular-nums;
   padding: 0 6px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.dock-btn[aria-disabled='true'] {
+  opacity: 0.4;
 }
 
 .search {
