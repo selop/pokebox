@@ -126,7 +126,7 @@ export class BinderAnimator {
     // Keep the held card's full textures (it is taken out again after the rebuild);
     // the ones on their way back are done with
     if (this.active) this.disposeCard(this.active, false)
-    for (const c of this.returning) if (c.id !== this.active?.id) this.disposeCard(c)
+    for (const c of this.returning) this.disposeCard(c, c.id !== this.active?.id)
     this.active = null
     this.returning = []
     this._highlightId = null
