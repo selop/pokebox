@@ -11,6 +11,12 @@ describe('mapHoloType', () => {
     expect(mapHoloType('UNCOMMON', 'RAINBOW', 'ETCHED')).toBe('master-ball')
   })
 
+  it('maps the 30th Celebration foils', () => {
+    expect(mapHoloType('COMMON', 'RAINBOW', 'HOLO')).toBe('regular-holo')
+    expect(mapHoloType('PIKACHU_RARE', 'PIKACHU', 'HOLO')).toBe('regular-holo')
+    expect(mapHoloType('FUTURISTIC_RARE', 'SV_ULTRA', 'ETCHED')).toBe('special-illustration-rare')
+  })
+
   it('returns special-illustration-rare for SPECIAL_ILLUSTRATION_RARE', () => {
     expect(mapHoloType('SPECIAL_ILLUSTRATION_RARE', 'SV_ULTRA', 'HOLO')).toBe(
       'special-illustration-rare',

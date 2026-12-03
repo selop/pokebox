@@ -4,6 +4,7 @@ import pafPack from '@/assets/PAF-booster-pack.webp'
 import tefPack from '@/assets/TEF-booster-pack.webp'
 import driPack from '@/assets/DRI-booster-pack.webp'
 import ascPack from '@/assets/ASC-booster-pack.webp'
+import celPack from '@/assets/30C-booster-pack.webp'
 
 /** Booster pack art per set id: shown in the pack modal and standing in the box. */
 export const PACK_IMAGES: Record<string, string> = {
@@ -13,4 +14,5 @@ export const PACK_IMAGES: Record<string, string> = {
   sv5_en: tefPack,
   sv10_en: driPack,
   'me2-5_en': ascPack,
+  'me5-5_en': celPack,
 }

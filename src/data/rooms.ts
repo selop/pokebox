@@ -69,6 +69,14 @@ export const ROOMS: Record<string, RoomTheme> = {
     printColors: [0x1d1d24, 0xffffff],
     printOpacity: 0.7,
   },
+  // 30th Celebration: sky blue and trophy gold, confetti sparkles
+  'me5-5_en': {
+    back: 0xdff1ff,
+    mat: 0xe2b04a,
+    print: 'sparkle',
+    printColors: [0xf2b705, 0xe8483f, 0x3b7fd9],
+    printOpacity: 0.6,
+  },
 }
 
 export function roomFor(setId: string): RoomTheme {
