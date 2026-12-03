@@ -19,7 +19,7 @@ const INK = 0x1b2a5c // --ink
 const PAPER = 0xffffff // --paper
 const HOVER = 0xd3e1ff // --well-hover
 
-/** Controls stay readable when the lights are dimmed: they carry most of their own light. */
+/** Controls stay readable when the lights are dimmed: they carry most of their own light and are not in glowMaterials. */
 const CONTROL_GLOW = 0.6
 
 /** Tile size as a share of the screen height: about the 56px of the HTML arrows on a 900px window, at the card's depth. */
@@ -87,7 +87,9 @@ function arrowFace(dir: -1 | 1): CanvasTexture | null {
 }
 
 function tile(dir: -1 | 1, size: number): ControlTile {
-  const face = material(PAPER, arrowFace(dir))
+  // The arrow pictures are drawn once and shared by every rebuild
+  if (!arrowFaces.has(dir)) arrowFaces.set(dir, arrowFace(dir))
+  const face = material(PAPER, arrowFaces.get(dir)!)
   const side = material(INK)
   // Box faces come in the order +x −x +y −y +z −z
   const mesh = new Mesh(
@@ -97,6 +99,8 @@ function tile(dir: -1 | 1, size: number): ControlTile {
   mesh.castShadow = mesh.receiveShadow = true
   return { mesh, face, rest: new Vector3(), lift: 0 }
 }
+
+const arrowFaces = new Map<-1 | 1, CanvasTexture | null>()
 
 /** Add the arrow tiles and the plinth to the scene, hidden until the single view shows them. */
 export function buildControls(scene: Scene, dims: DerivedDimensions): SceneControls {
@@ -208,6 +212,14 @@ export function screenRect(
     }
   }
   return { left: minX, top: minY, width: maxX - minX, height: maxY - minY }
+}
+
+/** Free the controls' geometry and materials (the arrow pictures are shared and stay). */
+export function disposeControls(controls: SceneControls): void {
+  for (const mesh of [controls.prev.mesh, controls.next.mesh, controls.plinth]) {
+    mesh.geometry.dispose()
+    for (const m of mesh.material) m.dispose()
+  }
 }
 
 /** Show or hide the controls together. */

@@ -39,7 +39,14 @@ import { roomFor } from '@/data/rooms'
 import { populateFurniture } from '@/three/buildFurniture'
 import { buildProps, dressProps, packTexture } from '@/three/buildProps'
 import { buildDepthShade, buildDust, tickDust } from '@/three/buildAir'
-import { buildControls, fitPlinth, placeTiles, screenRect, showControls } from '@/three/buildControls'
+import {
+  buildControls,
+  disposeControls,
+  fitPlinth,
+  placeTiles,
+  screenRect,
+  showControls,
+} from '@/three/buildControls'
 import type { ControlState, SceneControls } from '@/three/buildControls'
 import { CARD_ASPECT, buildActivationMaterial } from '@/three/buildCard'
 import { mulberry32 } from '@/three/utils'
@@ -460,6 +467,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
 
     // Card mode
     scene.userData.props = undefined
+    if (controls) disposeControls(controls)
     controls = null
     if (store.sceneMode === 'cards') {
       if (renderMode === 'solid') {
@@ -528,6 +536,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     camera.lookAt(ex, ey, 0)
     camera.projectionMatrix.makePerspective(left, right, top, bottom, near, far)
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    // Projections made before the render this frame (the scene controls) need the new view matrix
+    camera.updateMatrixWorld()
   }
 
   /** Create the post-processing composer.  Called once during init() so every
@@ -832,10 +842,12 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
    */
   function syncControls() {
     if (!controls || !camera) return
-    const prevEl = document.querySelector<HTMLElement>('[data-scene-control="prev"]')
-    const nextEl = document.querySelector<HTMLElement>('[data-scene-control="next"]')
-    const dockEl = document.querySelector<HTMLElement>('[data-scene-control="dock"]')
-    const on = store.sceneControls && !!prevEl && !!nextEl && !!dockEl
+    // Exploded layers (M) spread across where the tiles stand, so the tiles step aside meanwhile
+    const wanted = store.sceneControls && mergeAnimator.isMerged
+    const prevEl = wanted ? document.querySelector<HTMLElement>('[data-scene-control="prev"]') : null
+    const nextEl = wanted ? document.querySelector<HTMLElement>('[data-scene-control="next"]') : null
+    const dockEl = wanted ? document.querySelector<HTMLElement>('[data-scene-control="dock"]') : null
+    const on = !!prevEl && !!nextEl && !!dockEl
     showControls(controls, on)
     if (!on) return
     // Read the layout before writing the buttons' positions, so it isn't laid out twice a frame
