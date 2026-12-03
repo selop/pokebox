@@ -39,6 +39,15 @@ import { roomFor } from '@/data/rooms'
 import { populateFurniture } from '@/three/buildFurniture'
 import { buildProps, dressProps, packTexture } from '@/three/buildProps'
 import { buildDepthShade, buildDust, tickDust } from '@/three/buildAir'
+import {
+  buildControls,
+  disposeControls,
+  fitPlinth,
+  placeTiles,
+  screenRect,
+  showControls,
+} from '@/three/buildControls'
+import type { ControlState, SceneControls } from '@/three/buildControls'
 import { CARD_ASPECT, buildActivationMaterial } from '@/three/buildCard'
 import { mulberry32 } from '@/three/utils'
 import { CardNavigator } from '@/three/CardNavigator'
@@ -93,6 +102,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   let wallTexture: Texture | null = null
   let interiorTextures: InteriorTextures | null = null
   let dust: Points | null = null
+  let controls: SceneControls | null = null
   const mouseTilt = useMouseTilt()
   const gyroscope = useGyroscope()
   const pointerParallax = usePointerParallax()
@@ -568,8 +578,11 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
 
     // Card mode
     scene.userData.props = undefined
+    if (controls) disposeControls(controls)
+    controls = null
     if (store.sceneMode === 'cards') {
       if (renderMode === 'solid') {
+        if (!store.isMobile) controls = buildControls(scene, dims)
         buildProps(
           scene,
           dims,
@@ -641,6 +654,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     camera.lookAt(ex, ey, 0)
     camera.projectionMatrix.makePerspective(left, right, top, bottom, near, far)
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
+    // Projections made before the render this frame (the scene controls) need the new view matrix
+    camera.updateMatrixWorld()
   }
 
   /** Create the post-processing composer.  Called once during init() so every
@@ -726,6 +741,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
         mesh.rotation.y = baseRotY + tilt.state.rotateY + explodeRotY
       }
     }
+
+    syncControls()
 
     // ── Fan-zoom DOF: detect zoom state changes and ramp DOF in/out ──
     // (the binder's held card does the same)
@@ -943,6 +960,54 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
 
     perfTracker.sampleFrame()
     perfTracker.sampleRendererInfo(renderer.info)
+  }
+
+  /**
+   * The dock's previous, next and plinth as objects in the box (single view):
+   * stand the tiles beside the card, lay the transparent HTML buttons over
+   * them, fit the plinth under the dock, and show hover, focus and press.
+   */
+  function syncControls() {
+    if (!controls || !camera) return
+    // Exploded layers (M) spread across where the tiles stand, so the tiles step aside meanwhile
+    const wanted = store.sceneControls && mergeAnimator.isMerged
+    const prevEl = wanted ? document.querySelector<HTMLElement>('[data-scene-control="prev"]') : null
+    const nextEl = wanted ? document.querySelector<HTMLElement>('[data-scene-control="next"]') : null
+    const dockEl = wanted ? document.querySelector<HTMLElement>('[data-scene-control="dock"]') : null
+    const on = !!prevEl && !!nextEl && !!dockEl
+    showControls(controls, on)
+    if (!on) return
+    // Read the layout before writing the buttons' positions, so it isn't laid out twice a frame
+    const dockRect = dockEl!.getBoundingClientRect()
+
+    const dims = store.dimensions
+    const viewport = { width: window.innerWidth, height: window.innerHeight }
+    const cardH = dims.screenH * store.singleCardSize
+    const state = (el: HTMLElement): ControlState => ({
+      hover: el.matches(':hover, :focus-visible'),
+      press: el.matches(':active'),
+    })
+    placeTiles(
+      controls,
+      {
+        x: (store.cardTransform.x / 100) * dims.screenW,
+        y: (store.cardTransform.y / 100) * dims.screenH,
+        z: -(store.cardTransform.z / 100) * dims.boxD,
+        width: cardH * CARD_ASPECT,
+      },
+      { prev: state(prevEl!), next: state(nextEl!) },
+      prefersReducedMotion.value,
+    )
+    for (const [tile, el] of [
+      [controls.prev, prevEl!],
+      [controls.next, nextEl!],
+    ] as const) {
+      const r = screenRect(tile, camera, viewport)
+      el.style.setProperty('--x', `${r.left + r.width / 2}px`)
+      el.style.setProperty('--y', `${r.top + r.height / 2}px`)
+      el.style.setProperty('--size', `${Math.max(44, r.width)}px`)
+    }
+    fitPlinth(controls, dims, dockRect, viewport)
   }
 
   function onKeydown(e: KeyboardEvent) {

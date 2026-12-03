@@ -228,14 +228,21 @@ const slideshowLabel = computed(
 
     <!-- mousedown.prevent on the buttons: a mouse click leaves keyboard focus alone, so Space and the arrow keys keep driving the scene -->
     <!-- In single view on a wide screen, previous and next sit beside the card
-         (not while the Tune drawer covers the right-hand side) -->
+         (not while the Tune drawer covers the right-hand side). In solid mode they
+         and the dock are objects in the box (buildControls): the buttons stay on
+         top of them, transparent, and the scene moves the arrows over their tiles. -->
     <nav
       class="dock"
-      :class="{ 'dock--side-arrows': store.cardDisplayMode === 'single' && !store.tunePage }"
+      :class="{
+        'dock--side-arrows': store.cardDisplayMode === 'single' && !store.tunePage,
+        'dock--in-scene': store.sceneControls,
+      }"
       aria-label="Browse cards"
+      data-scene-control="dock"
     >
       <button
         class="dock-btn dock-btn--icon dock-prev"
+        data-scene-control="prev"
         :aria-label="prevLabel"
         :aria-disabled="atFirst || undefined"
         @mousedown.prevent
@@ -341,6 +348,7 @@ const slideshowLabel = computed(
 
       <button
         class="dock-btn dock-btn--icon dock-next"
+        data-scene-control="next"
         :aria-label="nextLabel"
         :aria-disabled="atLast || undefined"
         @mousedown.prevent
@@ -659,6 +667,34 @@ button:focus-visible {
   .dock--side-arrows .dock-next svg {
     width: 24px;
     height: 24px;
+  }
+}
+
+/* Objects in the box draw the dock and the arrows; the buttons only carry the labels and take the input */
+@media (min-width: 769px) and (min-aspect-ratio: 13/10) {
+  .dock--in-scene {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .dock--in-scene .dock-prev,
+  .dock--in-scene .dock-next {
+    left: var(--x);
+    top: var(--y);
+    right: auto;
+    width: var(--size);
+    height: var(--size);
+    transform: translate(-50%, -50%);
+    border: 0;
+    background: transparent;
+    box-shadow: none;
+    color: transparent;
+  }
+
+  .dock--in-scene .dock-prev:hover,
+  .dock--in-scene .dock-next:hover {
+    background: transparent;
   }
 }
 

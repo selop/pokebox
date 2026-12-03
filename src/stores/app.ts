@@ -191,6 +191,22 @@ export const useAppStore = defineStore('app', () => {
     return Math.min(0.85, maxByWidth)
   })
 
+  /**
+   * Previous, next and the dock stand in the box as objects (buildControls):
+   * the single view on a wide desktop window in solid mode, with Tune closed.
+   * Everywhere else they are plain HTML. Wide means the arrows have room beside the card.
+   */
+  const sceneControls = computed(
+    () =>
+      !isMobile &&
+      sceneMode.value === 'cards' &&
+      renderMode.value === 'solid' &&
+      cardDisplayMode.value === 'single' &&
+      tunePage.value === null &&
+      viewportWidth.value > 768 &&
+      viewportWidth.value / viewportHeight.value >= 13 / 10,
+  )
+
   // --- Stack card IDs (5 random cards from catalog, seeded by sceneSeed) ---
   const STACK_COUNT = 5
   const stackCardIds = computed(() => {
@@ -652,6 +668,7 @@ export const useAppStore = defineStore('app', () => {
     viewportHeight,
     dimensions,
     singleCardSize,
+    sceneControls,
     displayCardIds,
     rebuildCounter,
     triggerRebuild,

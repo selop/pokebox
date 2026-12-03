@@ -23,6 +23,11 @@ export class MergeAnimator {
     this.mergeProgress = 1
   }
 
+  /** Whether the layers lie together as one card (not exploded or on their way). */
+  get isMerged(): boolean {
+    return this.mergeProgress === 1
+  }
+
   /** Toggle between merged and exploded targets. */
   toggle(): void {
     this.mergeTarget = this.mergeTarget === 0 ? 1 : 0
