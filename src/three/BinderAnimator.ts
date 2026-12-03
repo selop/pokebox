@@ -5,7 +5,12 @@ import type { useCardLoader } from '@/composables/useCardLoader'
 import type { CardSceneBuilder } from '@/three/CardSceneBuilder'
 import type { TiltState } from '@/three/FanAnimator'
 import { CARD_ASPECT } from '@/three/buildCard'
-import { fillPage, type BinderPage, type BinderParts } from '@/three/BinderLayoutBuilder'
+import {
+  BINDER_STYLE,
+  fillPage,
+  type BinderParts,
+} from '@/three/BinderLayoutBuilder'
+import { paint } from '@/three/buildBox'
 import { CARD_CATALOG } from '@/data/cardCatalog'
 import { pageIds, pageOf, stepView, viewIds, viewStart } from '@/data/binderPages'
 import { prefersReducedMotion } from '@/utils/reducedMotion'
@@ -17,15 +22,15 @@ const LIFT_DURATION = 0.6
 const RETURN_DURATION = 0.45
 /** How far in front of the screen plane the inspected card is held (cm). */
 const INSPECT_Z = 1
-/** How far a highlighted pocket card rises out of its sleeve (cm). */
-const HIGHLIGHT_LIFT = 0.5
+/** A highlighted pocket card comes forward out of its sleeve (cm) and slides up out of the pocket's mouth (share of its height). */
+const HIGHLIGHT_LIFT = 0.8
+const HIGHLIGHT_SLIDE = 0.07
 
 interface Turn {
   dir: 1 | -1
   from: number
   to: number
   startTime: number
-  swapped: boolean
 }
 
 interface Inspected {
@@ -41,6 +46,9 @@ interface Inspected {
   toQuat?: Quaternion
   toScale?: number
 }
+
+const WHITE = paint(0xffffff)
+const CANDLELIGHT = paint(BINDER_STYLE.cardGlow.dimmedTint)
 
 function easeInOutCubic(t: number) {
   return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
@@ -110,8 +118,11 @@ export class BinderAnimator {
   /** Forget a running turn and drop the held cards (the scene is being rebuilt). */
   reset(): void {
     this.turnState = null
-    const leaf = this.parts?.leaf.group
-    if (leaf) leaf.visible = false
+    const parts = this.parts
+    if (parts) {
+      parts.leaf.group.visible = false
+      parts.highlight.removeFromParent()
+    }
     // Keep the full textures: the next view may be loading the same card
     for (const c of [this.active, ...this.returning]) if (c) this.disposeCard(c, false)
     this.active = null
@@ -171,7 +182,6 @@ export class BinderAnimator {
       from,
       to,
       startTime: performance.now() * 0.001,
-      swapped: false,
     }
     this.beginTurn(parts, this.turnState)
     return true
@@ -182,6 +192,8 @@ export class BinderAnimator {
     const ids = this.ids
     const { leaf, pages } = parts
     leaf.group.visible = true
+    // The leaf is a real page: cards on its front (facing the viewer on the
+    // right) and on its back (facing the viewer once it lies on the left)
     if (pages.length === 1) {
       // A phone page: the old page swings out toward the viewer, or the new one swings in
       if (t.dir > 0) {
@@ -190,13 +202,16 @@ export class BinderAnimator {
       } else {
         fillPage(leaf, pageIds(ids, t.to), this.thumb)
       }
+      fillPage(leaf.back, [], this.thumb, true)
     } else if (t.dir > 0) {
-      // The right page lifts off, uncovering the next spread's right page
+      // The right page lifts off, uncovering the next spread's right page; its back is the next left page
       fillPage(leaf, pageIds(ids, t.from + 1), this.thumb)
+      fillPage(leaf.back, pageIds(ids, t.to), this.thumb, true)
       fillPage(pages[1]!, pageIds(ids, t.to + 1), this.thumb)
     } else {
       // The left page lifts off (seen from its back), uncovering the previous left page
-      fillPage(leaf, pageIds(ids, t.from), this.thumb, true)
+      fillPage(leaf.back, pageIds(ids, t.from), this.thumb, true)
+      fillPage(leaf, pageIds(ids, t.to + 1), this.thumb)
       fillPage(pages[0]!, pageIds(ids, t.to), this.thumb)
     }
     this.syncPockets()
@@ -226,14 +241,6 @@ export class BinderAnimator {
     const raw = Math.min((time - t.startTime) / TURN_DURATION, 1)
     const e = easeInOutCubic(raw)
     this.poseLeaf(parts, t, e)
-
-    if (!t.swapped && raw >= 0.5 && parts.pages.length === 2) {
-      // Edge-on: the leaf's other side comes into view
-      t.swapped = true
-      const ids = this.ids
-      if (t.dir > 0) fillPage(parts.leaf, pageIds(ids, t.to), this.thumb, true)
-      else fillPage(parts.leaf, pageIds(ids, t.to + 1), this.thumb)
-    }
 
     if (raw >= 1) {
       parts.leaf.group.visible = false
@@ -388,21 +395,61 @@ export class BinderAnimator {
 
   // ── Per frame ──
 
+  /**
+   * The highlighted pocket card comes forward out of its sleeve and slides
+   * up out of the pocket's mouth, with a yellow glow round it; the others
+   * settle back.
+   */
+  private tickHighlight(parts: BinderParts, dt: number): void {
+    const k = 1 - Math.pow(0.001, dt)
+    const slide = parts.layout.cardH * HIGHLIGHT_SLIDE
+    let lit: Mesh | null = null
+    for (const page of parts.pages) {
+      for (const pocket of page.pockets) {
+        const on =
+          !this.active && !this.turnState && pocket.visible && pocket.userData.cardId === this._highlightId
+        if (on) lit = pocket
+        const lift = (pocket.userData.lift ?? 0) as number
+        const next = lift + ((on ? 1 : 0) - lift) * k
+        pocket.userData.lift = next
+        // Resting place from fillPage, the lift on top
+        pocket.position.y = (pocket.userData.restY as number) + next * slide
+        pocket.position.z = BINDER_STYLE.cardZ + next * HIGHLIGHT_LIFT
+      }
+    }
+    const glow = parts.highlight
+    if (lit && glow.parent !== lit) lit.add(glow)
+    const target = lit ? 1 : 0
+    glow.material.opacity += (target - glow.material.opacity) * k
+    glow.visible = glow.parent !== null && glow.material.opacity > 0.01
+  }
+
+  /**
+   * The pocket cards stay readable when the lights are dimmed, warmed as if
+   * by the candles, and the sleeves' and rings' reflections fade with the lamps.
+   */
+  private tickLights(parts: BinderParts, dt: number): void {
+    const dim = this.store.isDimmed
+    const k = 1 - Math.pow(0.15, dt)
+    const g = BINDER_STYLE.cardGlow
+    const tint = dim ? CANDLELIGHT : WHITE
+    for (const m of parts.cards) {
+      m.emissiveIntensity += ((dim ? g.dimmed : g.lit) - m.emissiveIntensity) * k
+      m.emissive.lerp(tint, k)
+    }
+    const c = BINDER_STYLE.coverGlow
+    parts.cover.emissiveIntensity += ((dim ? c.dimmed : c.lit) - parts.cover.emissiveIntensity) * k
+    const share = dim ? BINDER_STYLE.shine.dimmed : 1
+    for (const [m, lit] of parts.shiny) m.envMapIntensity += (lit * share - m.envMapIntensity) * k
+  }
+
   tick(time: number, dt: number, tilt: TiltState): void {
     this.tickTurn(time)
 
-    // Highlighted pocket card rises a little out of its sleeve
     const parts = this.parts
     if (parts) {
-      const k = 1 - Math.pow(0.001, dt)
-      const raise = (page: BinderPage) => {
-        for (const pocket of page.pockets) {
-          const on = !this.active && pocket.userData.cardId === this._highlightId
-          const z = (pocket.userData.restZ ??= pocket.position.z) as number
-          pocket.position.z += (z + (on ? HIGHLIGHT_LIFT : 0) - pocket.position.z) * k
-        }
-      }
-      parts.pages.forEach(raise)
+      this.tickHighlight(parts, dt)
+      this.tickLights(parts, dt)
     }
 
     const store = this.store
