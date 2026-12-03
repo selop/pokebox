@@ -74,11 +74,13 @@ Cards are assigned a `holoType` automatically by `mapHoloType()` in `cardCatalog
 |--------|-----------|--------|
 | any | `RAINBOW` + `ETCHED` mask | `master-ball` |
 | any | `FLAT_SILVER` + `REVERSE` mask | `flatsilver-reverse` |
+| `COMMON` | `RAINBOW` + `HOLO` mask | `regular-holo` |
+| `PIKACHU_RARE` | any | `regular-holo` |
 | `SHINY_RARE` | any | `shiny-rare` |
 | `SHINY_ULTRA_RARE` | any | `ultra-rare` |
 | `SPECIAL_ILLUSTRATION_RARE` | `TERA` + `SHINY` tags | `tera-shiny-rare` |
 | `SPECIAL_ILLUSTRATION_RARE` | `TERA` tag | `tera-rainbow-rare` |
-| `SPECIAL_ILLUSTRATION_RARE` / `HYPER_RARE` / `MEGA_HYPER_RARE` | any | `special-illustration-rare` |
+| `SPECIAL_ILLUSTRATION_RARE` / `HYPER_RARE` / `MEGA_HYPER_RARE` / `FUTURISTIC_RARE` | any | `special-illustration-rare` |
 | `MEGA_ATTACK_RARE` | any | `tera-rainbow-rare` |
 | `ULTRA_RARE` / `ACE_SPEC_RARE` | any | `ultra-rare` |
 | `DOUBLE_RARE` | `TERA` or `MEGA_EVOLUTION` tag | `tera-rainbow-rare` |

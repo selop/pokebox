@@ -9,6 +9,7 @@ export const SET_REGISTRY: SetDefinition[] = [
   { id: 'sv4-5_en', label: 'Paldean Fates', jsonFile: 'sv4-5_en/sv-4-5.en-US.json' },
   { id: 'sv5_en', label: 'Temporal Forces', jsonFile: 'sv5_en/sv5.en-US.json' },
   { id: 'sv10_en', label: 'Destined Rivals', jsonFile: 'sv10_en/set.json' },
+  { id: 'me5-5_en', label: '30th Celebration', jsonFile: 'me5-5_en/set.json' },
 ]
 
 /** Card name without the "#NNN " prefix that `label` carries. */
@@ -34,7 +35,12 @@ export function mapHoloType(
   // Flat silver reverse holo: FLAT_SILVER foil with REVERSE mask
   if (foilType === 'FLAT_SILVER' && foilMask === 'REVERSE') return 'flatsilver-reverse'
 
+  // 30th Celebration: every card is holo, commons included (art-window holo)
+  if (designation === 'COMMON' && foilType === 'RAINBOW' && foilMask === 'HOLO') return 'regular-holo'
+
   switch (designation) {
+    case 'PIKACHU_RARE':
+      return 'regular-holo'
     case 'SHINY_RARE':
       return 'shiny-rare'
     case 'SHINY_ULTRA_RARE':
@@ -50,6 +56,7 @@ export function mapHoloType(
     case 'MEGA_ATTACK_RARE':
       return 'tera-rainbow-rare'
     case 'MEGA_HYPER_RARE':
+    case 'FUTURISTIC_RARE':
       return 'special-illustration-rare'
     case 'ULTRA_RARE':
       return 'ultra-rare'

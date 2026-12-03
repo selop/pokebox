@@ -8,6 +8,7 @@ Pokebox uses a JSON-driven catalog system that loads card sets at runtime. Each 
 |--------|-------|-------|-----------|
 | `sv3-5_en` | SV 151 | 207 | `sv3-5.en-US.json` |
 | `sv8-5_en` | SV Prismatic | 180 | `sv8-5.en-US.json` |
+| `me5-5_en` | 30th Celebration | 158 | `set.json` |
 
 ## Directory Structure
 
