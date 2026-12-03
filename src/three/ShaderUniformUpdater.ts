@@ -35,7 +35,7 @@ export function updateShaderUniforms(
     const cardUp = new Vector3(0, 1, 0).applyQuaternion(mesh.quaternion)
 
     const effectiveSize =
-      cardDisplayMode === 'single' || cardDisplayMode === 'stack'
+      cardDisplayMode === 'single' || cardDisplayMode === 'stack' || cardDisplayMode === 'binder'
         ? singleCardSize
         : cardDisplayMode === 'fan'
           ? cardSize * 0.85

@@ -7,6 +7,7 @@ import { buildCardMesh, CARD_ASPECT } from '@/three/buildCard'
 import { CARD_CATALOG } from '@/data/cardCatalog'
 import { buildFanLayout } from '@/three/FanLayoutBuilder'
 import { buildStackLayout } from '@/three/StackLayoutBuilder'
+import { buildBinder } from '@/three/BinderLayoutBuilder'
 
 type CardLoaderInstance = ReturnType<typeof useCardLoader>
 
@@ -33,6 +34,11 @@ export class CardSceneBuilder {
       return buildStackLayout(scene, loader, this.store, introOrigin, (l, s) =>
         this.resolveExtraTextures(l, s),
       )
+    } else if (this.store.cardDisplayMode === 'binder') {
+      // The binder's pockets aren't card meshes: BinderAnimator fills them and
+      // reports the card taken out of the binder, if any
+      buildBinder(scene, this.store.dimensions, this.store.isMobile)
+      return []
     } else {
       return []
     }
@@ -180,7 +186,8 @@ export class CardSceneBuilder {
   }
 
   /**
-   * Upgrade a fan card mesh to full ShaderMaterial (called once on first hover).
+   * Upgrade a fan card mesh (or the binder's inspected card) to full
+   * ShaderMaterial (called once on first hover).
    * Replaces the MeshBasicMaterial in-place without a full scene rebuild.
    */
   upgradeFanCardShader(mesh: Mesh): boolean {

@@ -5,14 +5,18 @@ const MIN_VELOCITY = 0.3 // px/ms
 interface SwipeCallbacks {
   onSwipeUp: () => void
   onSwipeDown: () => void
+  onSwipeLeft?: () => void
+  onSwipeRight?: () => void
 }
 
 /**
- * Vertical swipe gesture detector for touch devices.
+ * Swipe gesture detector for touch devices: vertical swipes, and horizontal
+ * ones when the callbacks are given (the dominant direction wins).
  * Follows the attach/detach pattern of useMouseTilt.
  */
 export function useSwipeGesture(callbacks: SwipeCallbacks) {
   let canvas: HTMLElement | null = null
+  let startX = 0
   let startY = 0
   let startTime = 0
   let tracking = false
@@ -20,6 +24,7 @@ export function useSwipeGesture(callbacks: SwipeCallbacks) {
   function onTouchStart(e: TouchEvent) {
     const touch = e.touches[0]
     if (!touch) return
+    startX = touch.clientX
     startY = touch.clientY
     startTime = performance.now()
     tracking = true
@@ -38,14 +43,19 @@ export function useSwipeGesture(callbacks: SwipeCallbacks) {
     const touch = e.changedTouches[0]
     if (!touch) return
 
+    const dx = touch.clientX - startX
     const dy = touch.clientY - startY
     const duration = performance.now() - startTime
-    const absDy = Math.abs(dy)
-    const velocity = absDy / duration
+    const horizontal = Math.abs(dx) > Math.abs(dy)
+    const dist = horizontal ? Math.abs(dx) : Math.abs(dy)
+    const velocity = dist / duration
 
-    if (absDy < MIN_DISTANCE || duration > MAX_DURATION || velocity < MIN_VELOCITY) return
+    if (dist < MIN_DISTANCE || duration > MAX_DURATION || velocity < MIN_VELOCITY) return
 
-    if (dy < 0) {
+    if (horizontal) {
+      if (dx < 0) callbacks.onSwipeLeft?.()
+      else callbacks.onSwipeRight?.()
+    } else if (dy < 0) {
       callbacks.onSwipeUp()
     } else {
       callbacks.onSwipeDown()

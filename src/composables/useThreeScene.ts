@@ -46,6 +46,10 @@ import { MergeAnimator } from '@/three/MergeAnimator'
 import { CardSceneBuilder } from '@/three/CardSceneBuilder'
 import { FanAnimator } from '@/three/FanAnimator'
 import { StackAnimator } from '@/three/StackAnimator'
+import { BinderAnimator } from '@/three/BinderAnimator'
+import { disposeBinder, pocketMeshes, type BinderParts } from '@/three/BinderLayoutBuilder'
+import { CARD_CATALOG } from '@/data/cardCatalog'
+import { pageOf, preloadIds, viewIds, viewStart } from '@/data/binderPages'
 import { updateShaderUniforms } from '@/three/ShaderUniformUpdater'
 import { useCardLoader } from './useCardLoader'
 import { useUniformWatchers } from './useUniformWatchers'
@@ -104,7 +108,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   // Fan-zoom DOF: automatically engages DOF when a fan card is zoomed, fades out on unzoom
   let fanDofMaxBlur = 0
   let fanDofRamp: { startTime: number; duration: number; from: number; to: number } | null = null
-  let prevZoomedFanIndex: number | null = null
+  let prevZoomedFanIndex: number | string | null = null
   let prevUnzooming = false
 
   // Delegates
@@ -118,7 +122,21 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   const cardSceneBuilder = new CardSceneBuilder(store, () => cardLoader)
   const fanAnimator = new FanAnimator(store, cardSceneBuilder, startCardActivation)
   const stackAnimator = new StackAnimator(store)
+  const binderAnimator = new BinderAnimator(
+    store,
+    () => scene,
+    () => cardLoader,
+    cardSceneBuilder,
+    (meshes) => (cardMeshes.value = meshes),
+  )
   const swipeGesture = useSwipeGesture({
+    // The binder turns its pages with horizontal swipes, like a real one
+    onSwipeLeft: () => {
+      if (store.cardDisplayMode === 'binder') stepCard(1)
+    },
+    onSwipeRight: () => {
+      if (store.cardDisplayMode === 'binder') stepCard(-1)
+    },
     onSwipeUp: () => {
       if (store.cardDisplayMode !== 'stack') return
       if (stackAnimator.isIntroPlaying(cardMeshes.value) || stackAnimator.isSwiping) return
@@ -153,6 +171,74 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     raycaster.setFromCamera(mouseNDC, camera)
     const intersects = raycaster.intersectObjects(cardMeshes.value)
     return intersects.length > 0 ? (intersects[0]!.object.userData.fanIndex as number) : null
+  }
+
+  function binderParts(): BinderParts | null {
+    return (scene?.userData.binder as BinderParts | undefined) ?? null
+  }
+
+  /** The binder pocket card under the pointer, or null. */
+  function binderRaycast(clientX: number, clientY: number): string | null {
+    const parts = binderParts()
+    if (store.cardDisplayMode !== 'binder' || !camera || !parts) return null
+    mouseNDC.x = (clientX / window.innerWidth) * 2 - 1
+    mouseNDC.y = -(clientY / window.innerHeight) * 2 + 1
+    raycaster.setFromCamera(mouseNDC, camera)
+    const hit = raycaster.intersectObjects(pocketMeshes(parts), false)[0]
+    return (hit?.object.userData.cardId as string | null) ?? null
+  }
+
+  /** Whether the pointer is over the card taken out of the binder. */
+  function hitsInspected(clientX: number, clientY: number): boolean {
+    const mesh = binderAnimator.inspectedMesh
+    if (!camera || !mesh) return false
+    mouseNDC.x = (clientX / window.innerWidth) * 2 - 1
+    mouseNDC.y = -(clientY / window.innerHeight) * 2 + 1
+    raycaster.setFromCamera(mouseNDC, camera)
+    return raycaster.intersectObject(mesh, false).length > 0
+  }
+
+  function onBinderMouseMove(e: MouseEvent) {
+    if (store.cardDisplayMode !== 'binder' || binderAnimator.inspectedId) return
+    binderAnimator.setHighlight(binderRaycast(e.clientX, e.clientY))
+  }
+
+  /** Click (or tap) a pocket card to take it out; a click outside the held card puts it back. */
+  function onBinderClick(e: MouseEvent) {
+    if (store.cardDisplayMode !== 'binder' || e.button !== 0) return
+    if (binderAnimator.inspectedId) {
+      if (!hitsInspected(e.clientX, e.clientY)) binderAnimator.close()
+      return
+    }
+    if (binderAnimator.isTurning) return
+    const id = binderRaycast(e.clientX, e.clientY)
+    if (id) binderAnimator.inspect(id)
+  }
+
+  /**
+   * Bring the binder in line with the store: the page (clamped and
+   * spread-aligned), a card to open from a link or search, the pockets'
+   * thumbnails for this view and its neighbours. Never loads full fronts.
+   */
+  function syncBinder() {
+    const loader = cardLoader
+    if (store.cardDisplayMode !== 'binder' || !loader || !binderParts()) return
+    const ids = CARD_CATALOG.value.map((c) => c.id)
+    if (ids.length === 0) return
+    const open = store.binderOpenCardId
+    if (open && pageOf(ids, open) >= 0) {
+      store.binderOpenCardId = null
+      store.binderPage = viewStart(pageOf(ids, open), ids.length, store.isMobile)
+      binderAnimator.refresh()
+      binderAnimator.inspect(open)
+    }
+    const start = viewStart(store.binderPage, ids.length, store.isMobile)
+    if (start !== store.binderPage) store.binderPage = start
+    binderAnimator.refresh()
+    void loader.loadThumbs(preloadIds(ids, start, store.isMobile))
+    for (const id of viewIds(ids, start, store.isMobile)) {
+      void loader.loadThumb(id).then(() => binderAnimator.refresh())
+    }
   }
 
   function isFanIntroPlaying(): boolean {
@@ -244,14 +330,23 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
         if (stackAnimator.isIntroPlaying(meshes) || stackAnimator.isSwiping) return
         stackAnimator.swipe(meshes, dir)
         break
+      case 'binder':
+        // Turns a spread (a page on a phone), or steps the held card along the set
+        if (binderAnimator.inspectedId) binderAnimator.stepInspect(dir)
+        else binderAnimator.turn(dir)
+        break
       default:
         cardNavigator.navigate(dir)
         store.isSlideshowActive = false
     }
   }
 
-  /** Send the inspected fan card back to the hand. */
+  /** Send the inspected fan card back to the hand (or the binder's back to its pocket). */
   function closeInspect() {
+    if (store.cardDisplayMode === 'binder') {
+      binderAnimator.close()
+      return
+    }
     if (store.cardDisplayMode !== 'fan' || fanAnimator.isZooming) return
     fanAnimator.startReturnToFan(cardMeshes.value)
   }
@@ -315,7 +410,12 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     cardLoader = useCardLoader(renderer)
 
     // Register cache clear callback with the store
-    store.registerCacheClear(() => cardLoader?.clearCache())
+    store.registerCacheClear(() => {
+      // Drop the binder's held card and empty its pockets before their textures go
+      binderAnimator.reset()
+      cardLoader?.clearCache()
+      binderAnimator.refresh()
+    })
 
     // Load iridescent textures for special illustration rare cards
     cardLoader.loadIriTextures()
@@ -393,6 +493,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     renderer.domElement.addEventListener('click', onFanClick)
     renderer.domElement.addEventListener('click', onSceneClick)
     renderer.domElement.addEventListener('touchstart', onFanTouchStart)
+    renderer.domElement.addEventListener('mousemove', onBinderMouseMove)
+    renderer.domElement.addEventListener('click', onBinderClick)
   }
 
   /**
@@ -402,7 +504,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
    */
   function loadForDisplay(ids: string[]): Promise<void> {
     const loader = cardLoader
-    if (!loader) return Promise.resolve()
+    // The binder's pockets use thumbnails (syncBinder), never full fronts
+    if (!loader || store.cardDisplayMode === 'binder') return Promise.resolve()
     if (store.cardDisplayMode !== 'fan') return loader.loadCards(ids)
     return loader.loadFronts(ids).then(() => {
       void loader.loadCards(ids)
@@ -420,7 +523,13 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     if (!scene) return
     perfTracker.markRebuildStart()
 
-    // Clear scene
+    // Clear scene (a card held out of the binder comes straight back out after)
+    const held = store.cardDisplayMode === 'binder' ? binderAnimator.inspectedId : null
+    binderAnimator.reset()
+    const binder = binderParts()
+    if (binder) disposeBinder(scene, binder)
+    // Pocket thumbnails are only kept while the binder shows
+    if (store.cardDisplayMode !== 'binder') void cardLoader?.loadThumbs([])
     while (scene.children.length) scene.remove(scene.children[0]!)
     cardMeshes.value = []
     fanAnimator.reset()
@@ -469,6 +578,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       const origin = pendingIntroOrigin
       pendingIntroOrigin = null
       cardMeshes.value = cardSceneBuilder.build(scene!, cardAngle, origin)
+      syncBinder()
+      if (held && store.cardDisplayMode === 'binder') binderAnimator.inspect(held, true)
     }
 
     perfTracker.markRebuildEnd()
@@ -477,6 +588,11 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   /** Remove only card meshes and rebuild them, preserving lights/box/furniture. */
   function rebuildCardsOnly() {
     if (!scene || store.sceneMode !== 'cards') return
+    // The binder stays built; its pockets are re-textured in place
+    if (store.cardDisplayMode === 'binder') {
+      syncBinder()
+      return
+    }
 
     // Remove existing card meshes from scene
     for (const mesh of cardMeshes.value) {
@@ -599,6 +715,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       fanAnimator.tick(meshes, time, dt, tilt.state)
     } else if (store.cardDisplayMode === 'stack') {
       stackAnimator.tick(meshes, time, dt, tilt.state)
+    } else if (store.cardDisplayMode === 'binder') {
+      binderAnimator.tick(time, dt, tilt.state)
     } else {
       for (const mesh of meshes) {
         mesh.rotation.x = tilt.state.rotateX
@@ -608,9 +726,13 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     }
 
     // ── Fan-zoom DOF: detect zoom state changes and ramp DOF in/out ──
-    if (store.cardDisplayMode === 'fan') {
-      const zoomed = fanAnimator.zoomedFanIndex
-      const unzooming = fanAnimator.isUnzooming
+    // (the binder's held card does the same)
+    const inBinder = store.cardDisplayMode === 'binder'
+    if (store.cardDisplayMode === 'fan' || inBinder) {
+      const zoomed = inBinder ? binderAnimator.inspectedId : fanAnimator.zoomedFanIndex
+      const unzooming = inBinder
+        ? binderAnimator.isReturning && !binderAnimator.inspectedId
+        : fanAnimator.isUnzooming
       // Zoom-in completed (a card just arrived at the centre, from the fan or
       // in place of the previously inspected card)
       if (zoomed !== null && zoomed !== prevZoomedFanIndex) {
@@ -776,7 +898,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     // whether DOF/bloom are active or not (consistent lighting).
     const dofManual = store.config.dof.enabled && store.cardDisplayMode === 'single'
     const fanDofActive = fanDofMaxBlur > 0 || fanDofRamp !== null ||
-      (store.cardDisplayMode === 'fan' && (fanAnimator.zoomedFanIndex !== null || fanAnimator.isZooming))
+      (store.cardDisplayMode === 'fan' && (fanAnimator.zoomedFanIndex !== null || fanAnimator.isZooming)) ||
+      (inBinder && binderAnimator.inspectedId !== null)
     const dofActive = dofManual || fanDofActive
     const bloomActive = store.config.bloom.enabled
 
@@ -795,7 +918,9 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
         // Focus on the zoomed fan card (or first mesh for single mode)
         let focusZ = lastCardZ
         if (fanDofActive) {
-          const zoomedMesh = meshes.find((m) => m.userData.fanIndex === fanAnimator.zoomedFanIndex)
+          const zoomedMesh = inBinder
+            ? binderAnimator.inspectedMesh
+            : meshes.find((m) => m.userData.fanIndex === fanAnimator.zoomedFanIndex)
           if (zoomedMesh) focusZ = zoomedMesh.position.z
         } else if (meshes.length > 0) {
           focusZ = meshes[0]!.position.z
@@ -836,8 +961,25 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       case 'Escape':
         closeInspect()
         break
+      case 'ArrowDown':
+      case 'ArrowUp':
+        // Binder: walk the highlight through the visible cards in reading order
+        if (mode !== 'binder') return
+        binderAnimator.moveHighlight(e.key === 'ArrowDown' ? 1 : -1)
+        e.preventDefault()
+        break
       case 'Enter':
-        if (tag === 'BUTTON' || mode !== 'fan' || store.hoveredFanCard === null) return
+        if (tag === 'BUTTON') return
+        if (mode === 'binder') {
+          // The highlighted card, or the first one showing
+          if (binderAnimator.inspectedId || binderAnimator.isTurning) return
+          const ids = CARD_CATALOG.value.map((c) => c.id)
+          const id =
+            binderAnimator.highlightId ?? viewIds(ids, store.binderPage, store.isMobile)[0]
+          if (id) binderAnimator.inspect(id)
+          return
+        }
+        if (mode !== 'fan' || store.hoveredFanCard === null) return
         if (fanAnimator.zoomedFanIndex === null && !fanAnimator.isZooming && !isFanIntroPlaying()) {
           inspectFanCard(store.hoveredFanCard)
         }
@@ -893,7 +1035,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       store.cardTransform.rotY,
     ],
     () => {
-      if (store.cardDisplayMode === 'fan' || store.cardDisplayMode === 'stack') return
+      const mode = store.cardDisplayMode
+      if (mode === 'fan' || mode === 'stack' || mode === 'binder') return
       const meshes = cardMeshes.value
       if (!meshes.length) return
       const dims = store.dimensions
@@ -923,11 +1066,19 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       // During pack opening, the cascade phase handles the rebuild with intro origin
       const phase = store.packOpeningPhase
       if (phase === 'css-anim' || phase === 'waiting-load') return
+      // The binder re-textures its pockets in place, no rebuild per page
+      if (store.cardDisplayMode === 'binder') {
+        syncBinder()
+        return
+      }
       loadForDisplay(ids).then(() => {
         rebuildCardsOnly()
       })
     },
   )
+
+  // A deep link or a search result asks the binder to open a card
+  watch(() => store.binderOpenCardId, syncBinder)
 
   // Watch pack opening phase — set intro origin and trigger rebuild when cascade starts
   watch(
@@ -970,6 +1121,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     renderer?.domElement.removeEventListener('click', onFanClick)
     renderer?.domElement.removeEventListener('click', onSceneClick)
     renderer?.domElement.removeEventListener('touchstart', onFanTouchStart)
+    renderer?.domElement.removeEventListener('mousemove', onBinderMouseMove)
+    renderer?.domElement.removeEventListener('click', onBinderClick)
     mouseTilt.detach()
     pointerParallax.detach()
     swipeGesture.detach()
@@ -997,6 +1150,14 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
           scaleX: m.scale.x,
           rotY: m.rotation.y,
         })),
+      getBinderState: () => ({
+        page: store.binderPage,
+        inspected: binderAnimator.inspectedId,
+        turning: binderAnimator.isTurning,
+        pockets: (binderParts()?.pages ?? []).map((p) =>
+          p.pockets.map((m) => (m.visible ? (m.userData.cardId as string) : null)),
+        ),
+      }),
       getFanDofState: () => ({
         fanDofMaxBlur,
         ramping: fanDofRamp !== null,

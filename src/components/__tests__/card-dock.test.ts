@@ -126,3 +126,59 @@ describe('CardDock in single view', () => {
     expect(btn.text()).toBe('Stop slideshow')
   })
 })
+
+// No localStorage.clear() here: the binder needs no saved state
+describe('CardDock in the binder', () => {
+  let store: ReturnType<typeof useAppStore>
+  // 30 cards: 4 pages, two spreads on desktop
+  const cards = Array.from({ length: 30 }, (_, i) =>
+    entry(String(i + 1).padStart(3, '0'), `Card ${i + 1}`),
+  )
+
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    store = useAppStore()
+    vi.restoreAllMocks()
+    catalog.CARD_CATALOG.value = cards
+    store.currentSetId = 'sv3-5_en'
+  })
+
+  it('offers Binder in the view switch, labels the pages and turns them with previous and next', async () => {
+    const stepCard = vi.fn()
+    store.registerSceneActions({ stepCard })
+    const dock = mount(CardDock)
+    expect(dock.findAll('.view-btn').map((b) => b.text())).toEqual(['Fan', 'Single', 'Binder'])
+    expect(dock.find('.page-label').exists()).toBe(false)
+
+    await dock.findAll('.view-btn')[2]!.trigger('click')
+    expect(store.cardDisplayMode).toBe('binder')
+    expect(dock.findAll('.view-btn')[2]!.attributes('aria-pressed')).toBe('true')
+    expect(dock.find('.page-label').text()).toBe('Pages 1–2 of 4')
+    expect(dock.find('.slideshow-btn').exists()).toBe(false)
+    expect(dock.find('.hint').text()).toContain('turn the page')
+
+    await dock.find('[aria-label="Next page"]').trigger('click')
+    await dock.find('[aria-label="Previous page"]').trigger('click')
+    expect(stepCard.mock.calls).toEqual([[1], [-1]])
+
+    store.binderPage = 2
+    await dock.vm.$nextTick()
+    expect(dock.find('.page-label').text()).toBe('Pages 3–4 of 4')
+
+    // While a card is out of the binder, previous and next step through the cards
+    store.inspectedCardId = '019'
+    await dock.vm.$nextTick()
+    expect(dock.find('[aria-label="Next card"]').exists()).toBe(true)
+  })
+
+  it('opens a search result on its page in the binder', async () => {
+    vi.spyOn(catalog, 'loadSetCatalog').mockResolvedValue(cards)
+    store.cardDisplayMode = 'binder'
+    await store.goToCard('sv3-5_en', '025')
+    expect(store.cardDisplayMode).toBe('binder')
+    expect(store.currentCardId).toBe('025')
+    // Card 25 is on page 3 (0-based 2), the first page of the second spread
+    expect(store.binderPage).toBe(2)
+    expect(store.binderOpenCardId).toBe('025')
+  })
+})

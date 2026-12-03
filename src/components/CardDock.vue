@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
-import { cardName, loadSetCatalog, SET_REGISTRY } from '@/data/cardCatalog'
+import { CARD_CATALOG, cardName, loadSetCatalog, SET_REGISTRY } from '@/data/cardCatalog'
+import { viewLabel } from '@/data/binderPages'
 import type { CardDisplayMode } from '@/types'
 
 // The one set of browsing controls, the same in every view: previous card,
-// view switch, search across all sets, share, next card.
+// view switch, search across all sets, share, next card. In the binder,
+// previous and next turn the page and a label says which page is open.
 
 const store = useAppStore()
 
@@ -14,7 +16,19 @@ const store = useAppStore()
 const views = computed<{ value: CardDisplayMode; label: string }[]>(() => [
   store.isMobile ? { value: 'stack', label: 'Stack' } : { value: 'fan', label: 'Fan' },
   { value: 'single', label: 'Single' },
+  { value: 'binder', label: 'Binder' },
 ])
+
+const inBinder = computed(() => store.cardDisplayMode === 'binder')
+const pageLabel = computed(() =>
+  viewLabel(store.binderPage, CARD_CATALOG.value.length, store.isMobile),
+)
+const prevLabel = computed(() =>
+  !inBinder.value || store.inspectedCardId ? 'Previous card' : 'Previous page',
+)
+const nextLabel = computed(() =>
+  !inBinder.value || store.inspectedCardId ? 'Next card' : 'Next page',
+)
 
 function setView(mode: CardDisplayMode) {
   if (mode === store.cardDisplayMode) {
@@ -173,6 +187,8 @@ async function shareCard() {
 const hint = computed(() => {
   if (store.inspectedCardId) return 'Arrow keys change card · Esc or a click outside the card closes it'
   switch (store.cardDisplayMode) {
+    case 'binder':
+      return 'Arrow keys turn the page · ↑ ↓ pick a card, Enter or a click takes it out · / to search'
     case 'fan':
       return `${store.isTrackingActive ? 'Move your head' : 'Move the mouse'} to look around · Click a card to inspect · Arrow keys pick a card`
     default:
@@ -194,7 +210,7 @@ const slideshowLabel = computed(
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24">
           <path d="m5 12 5 5 9-10" />
         </svg>
-        <span>Link to this card copied</span>
+        <span>Link to this {{ inBinder && !store.inspectedCardId ? 'page' : 'card' }} copied</span>
       </p>
     </Transition>
 
@@ -208,7 +224,7 @@ const slideshowLabel = computed(
     >
       <button
         class="dock-btn dock-btn--icon dock-prev"
-        aria-label="Previous card"
+        :aria-label="prevLabel"
         @mousedown.prevent
         @click="store.stepCard(-1)"
       >
@@ -229,6 +245,8 @@ const slideshowLabel = computed(
           {{ view.label }}
         </button>
       </div>
+
+      <p v-if="inBinder" class="page-label" aria-live="polite">{{ pageLabel }}</p>
 
       <div ref="searchRef" class="search">
         <div
@@ -307,7 +325,7 @@ const slideshowLabel = computed(
 
       <button
         class="dock-btn dock-btn--icon dock-next"
-        aria-label="Next card"
+        :aria-label="nextLabel"
         @mousedown.prevent
         @click="store.stepCard(1)"
       >
@@ -419,6 +437,13 @@ button:focus-visible {
   box-shadow: inset 0 0 0 2px var(--ink);
   color: var(--ink);
   font-weight: 600;
+}
+
+.page-label {
+  margin: 0;
+  padding: 0 6px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .search {
