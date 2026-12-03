@@ -1,5 +1,5 @@
-import { LinearFilter, LinearMipmapLinearFilter, TextureLoader } from 'three'
-import type { Texture, WebGLRenderer } from 'three'
+import { LinearFilter, LinearMipmapLinearFilter, Texture, TextureLoader } from 'three'
+import type { WebGLRenderer } from 'three'
 import { CARD_CATALOG } from '@/data/cardCatalog'
 import { HERO_ASSETS } from '@/data/heroAssets'
 import { useAppStore } from '@/stores/app'
@@ -31,8 +31,14 @@ export interface BirthdayTextures {
   dank2: Texture
 }
 
+/** Width of the binder's pocket thumbnails, in pixels (fronts are 1466 wide). */
+const THUMB_WIDTH = 512
+
 export function useCardLoader(renderer: WebGLRenderer) {
   const loaded = new Map<string, CardTextures>()
+  /** Small fronts for the binder's pockets, a few spreads' worth at a time. */
+  const thumbs = new Map<string, Texture>()
+  const thumbsLoading = new Map<string, Promise<void>>()
   const loader = new TextureLoader()
   loader.setCrossOrigin('anonymous')
   let iriTextures: IriTextures | null = null
@@ -54,6 +60,97 @@ export function useCardLoader(renderer: WebGLRenderer) {
       textures.foil?.dispose()
       loaded.delete(key)
     }
+    for (const tex of thumbs.values()) disposeThumb(tex)
+    thumbs.clear()
+    thumbsLoading.clear()
+  }
+
+  function disposeThumb(tex: Texture): void {
+    tex.dispose()
+    ;(tex.image as ImageBitmap | null)?.close?.()
+  }
+
+  /**
+   * Load a card's front as a 512-pixel-wide thumbnail for a binder pocket:
+   * about a ninth of the GPU memory of the full front, which only an
+   * inspected card needs.
+   */
+  function loadThumb(id: string): Promise<void> {
+    if (thumbs.has(id)) return Promise.resolve()
+    const pending = thumbsLoading.get(id)
+    if (pending) return pending
+
+    const entry = CARD_CATALOG.value.find((c) => c.id === id)
+    if (!entry) return Promise.resolve()
+
+    const store = useAppStore()
+    const url = HERO_ASSETS[`${store.currentSetId}:${id}`]?.front ?? entry.front
+    const gen = generation
+
+    const promise = fetch(url)
+      .then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+        return resp.blob()
+      })
+      .then((blob) =>
+        // flipY here because WebGL can't flip an ImageBitmap on upload
+        createImageBitmap(blob, {
+          resizeWidth: THUMB_WIDTH,
+          resizeQuality: 'high',
+          imageOrientation: 'flipY',
+        }),
+      )
+      .then((bitmap) => {
+        // Dropped from the window, or the set changed, while it loaded
+        if (gen !== generation || thumbsLoading.get(id) !== promise) {
+          bitmap.close()
+          return
+        }
+        const tex = new Texture(bitmap)
+        tex.flipY = false
+        applyFilters(tex, true)
+        tex.needsUpdate = true
+        thumbs.set(id, tex)
+      })
+      .catch(() => {
+        console.warn(`[useCardLoader] Failed to load thumbnail for card: ${entry.label ?? id}`)
+      })
+      .finally(() => {
+        if (thumbsLoading.get(id) === promise) thumbsLoading.delete(id)
+      })
+    thumbsLoading.set(id, promise)
+    return promise
+  }
+
+  /**
+   * Keep thumbnails for exactly `ids`: load the missing ones (in order) and
+   * dispose the ones that left the window.
+   */
+  function loadThumbs(ids: string[]): Promise<void> {
+    const keep = new Set(ids)
+    for (const [id, tex] of thumbs) {
+      if (keep.has(id)) continue
+      disposeThumb(tex)
+      thumbs.delete(id)
+    }
+    for (const id of thumbsLoading.keys()) {
+      if (!keep.has(id)) thumbsLoading.delete(id)
+    }
+    return Promise.all(ids.map(loadThumb)).then(() => {})
+  }
+
+  /** Dispose a card's full textures (the binder keeps them only while the card is out). */
+  function release(id: string): void {
+    const textures = loaded.get(id)
+    if (!textures) return
+    textures.card.dispose()
+    textures.mask?.dispose()
+    textures.foil?.dispose()
+    loaded.delete(id)
+  }
+
+  function getThumb(id: string): Texture | null {
+    return thumbs.get(id) ?? null
   }
 
   function applyFilters(tex: Texture, aniso = false): void {
@@ -476,6 +573,10 @@ export function useCardLoader(renderer: WebGLRenderer) {
     loadCards,
     loadFronts,
     get,
+    loadThumb,
+    loadThumbs,
+    getThumb,
+    release,
     clearCache,
     loadIriTextures,
     getIriTextures,
