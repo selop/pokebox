@@ -608,6 +608,13 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       syncBinder()
       return
     }
+    // Left the binder without a full rebuild (opening a pack skips it): take the binder down
+    const binder = binderParts()
+    if (binder) {
+      binderAnimator.reset()
+      disposeBinder(scene, binder)
+      void cardLoader?.loadThumbs([])
+    }
 
     // Remove existing card meshes from scene
     for (const mesh of cardMeshes.value) {
