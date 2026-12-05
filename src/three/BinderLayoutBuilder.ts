@@ -16,7 +16,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import type { BufferGeometry, Material, Scene, Texture } from 'three'
 import type { DerivedDimensions } from '@/types'
 import { CARD_ASPECT } from '@/three/buildCard'
-import { paint } from '@/three/buildBox'
+import { drawShape, paint } from '@/three/buildBox'
+import type { BinderFinish, BinderLook, BinderMotif } from '@/data/rooms'
 import { mulberry32 } from '@/three/utils'
 import { POCKETS_PER_PAGE } from '@/data/binderPages'
 
@@ -35,6 +36,8 @@ import { POCKETS_PER_PAGE } from '@/data/binderPages'
  *
  * Everything about the look lives in BINDER_STYLE and buildBinder(), so the
  * binder can be restyled here without touching the paging or the animation.
+ * The cover, its stitching and tooled motif, and the rings are the set's own
+ * (`BinderLook` in rooms.ts); restyleBinder() switches them in place.
  * Sizes are fractions of a pocket card's width, so the binder scales with
  * the box. A turning page is drawn by a separate two-sided "leaf" (see
  * BinderAnimator).
@@ -75,17 +78,27 @@ export const BINDER_STYLE = {
   /** D-rings: tube thickness per ring radius, and how far they arch out per radius. */
   ring: { tube: 0.12, depth: 0.85 },
   colors: {
-    /** Leatherette, the interface's navy */
-    cover: '#1d2c63',
-    /** Contrast stitching round the cover, the interface's yellow */
-    stitch: '#f2c230',
     /** The black pocket page and the faint outline of each pocket on it */
     board: '#17191f',
     slot: '#2a2e39',
     emptyPocket: 0xd9dce4,
-    ring: 0xe4e7ee,
     highlight: '#ffcb05',
   },
+  /** The rings' metal, per set look. */
+  ringMetal: { silver: 0xe4e7ee, gold: 0xe6bd5c },
+  /**
+   * How each cover finish takes the light: leatherette is rough and grainy,
+   * gloss is lacquered (smoother, the grain faint, the lamp reflected), metallic
+   * is a foil whose reflection is tinted by the cover's colour. `shine` is the
+   * reflection strength, faded by "Dim lights" like the sleeves'.
+   */
+  finish: {
+    matte: { roughness: 0.62, metalness: 0, bump: 1.2, shine: 0 },
+    gloss: { roughness: 0.24, metalness: 0, bump: 0.35, shine: 1.1 },
+    metallic: { roughness: 0.34, metalness: 0.6, bump: 0.6, shine: 1.8 },
+  } satisfies Record<BinderFinish, { roughness: number; metalness: number; bump: number; shine: number }>,
+  /** The tooled motif in the cover's border: its size per border width, its strength (0–1). */
+  motif: { size: 0.24, strength: 0.3 },
   /** Each surface's own glow, faded by "Dim lights" (see GLOW in buildBox). */
   glow: { board: 0.3 },
   /** The cover's glow, lit and dimmed: by candlelight its outline still shows round the pages. */
@@ -235,6 +248,10 @@ export interface BinderParts {
   cards: MeshStandardMaterial[]
   /** The cover's material, its glow also dimmed by BinderAnimator. */
   cover: MeshStandardMaterial
+  /** The rings' and ring plate's metal. */
+  rings: MeshStandardMaterial
+  /** The set's look the cover and rings wear. */
+  look: BinderLook
   /** Materials with a reflection, and their lit strength, also dimmed by BinderAnimator. */
   shiny: [MeshStandardMaterial, number][]
   materials: Material[]
@@ -503,26 +520,75 @@ function glowMap(): CanvasTexture | null {
   return (cached.glow = new CanvasTexture(canvas))
 }
 
+const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`
+
+/** A Poké Ball's outline, centred on the origin, `r` in radius: the 151 binder's motif. */
+function drawPokeball(ctx: CanvasRenderingContext2D, r: number) {
+  ctx.lineWidth = r * 0.2
+  ctx.beginPath()
+  ctx.arc(0, 0, r * 0.9, 0, Math.PI * 2)
+  ctx.moveTo(-r * 0.9, 0)
+  ctx.lineTo(-r * 0.32, 0)
+  ctx.moveTo(r * 0.32, 0)
+  ctx.lineTo(r * 0.9, 0)
+  ctx.moveTo(r * 0.28, 0)
+  ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2)
+  ctx.stroke()
+}
+
+/** One motif tooled into the leather: a dark impression with a light lip below it. */
+function toolMotif(ctx: CanvasRenderingContext2D, motif: BinderMotif, x: number, y: number, r: number) {
+  const a = BINDER_STYLE.motif.strength
+  const lip = Math.max(1, r * 0.12)
+  for (const [dy, color] of [
+    [lip, `rgba(255,255,255,${a * 0.7})`],
+    [0, `rgba(0,0,0,${a * 1.6})`],
+  ] as const) {
+    ctx.save()
+    ctx.translate(x, y + dy)
+    ctx.fillStyle = ctx.strokeStyle = color
+    if (motif === 'pokeball') drawPokeball(ctx, r)
+    else drawShape(ctx, motif, r)
+    ctx.restore()
+  }
+}
+
 /**
- * The cover's face: navy leatherette, darker toward its edges, with
- * contrast stitching inset round the edge. `w` × `h` cm, `margin` cm of it
- * showing round the pages.
+ * The cover's face in the set's look: its colour, darker toward the edges,
+ * its motif tooled in a row round the border, and contrast stitching inset
+ * round the edge. `w` × `h` cm, `margin` cm of it showing round the pages.
  */
-function coverMap(w: number, h: number, margin: number): CanvasTexture | null {
+function coverMap(w: number, h: number, margin: number, look: BinderLook): CanvasTexture | null {
   const pxPerCm = 1024 / Math.max(w, h)
   const W = Math.round(w * pxPerCm)
   const H = Math.round(h * pxPerCm)
   const { canvas, ctx } = canvas2d(W, H)
   if (!ctx) return null
-  const c = BINDER_STYLE.colors
-  ctx.fillStyle = c.cover
+  ctx.fillStyle = hex(look.cover)
   ctx.fillRect(0, 0, W, H)
   const shade = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.3, W / 2, H / 2, Math.max(W, H) * 0.75)
   shade.addColorStop(0, 'rgba(255,255,255,0.05)')
   shade.addColorStop(1, 'rgba(0,0,0,0.3)')
   ctx.fillStyle = shade
   ctx.fillRect(0, 0, W, H)
-  const inset = margin * 0.45 * pxPerCm
+  const m = margin * pxPerCm
+  const inset = m * 0.2
+  // The motif runs round the border between the stitching and the pages
+  const band = m * 0.6
+  const r = m * BINDER_STYLE.motif.size
+  const step = r * 3.4
+  const row = (x0: number, y0: number, x1: number, y1: number) => {
+    const len = Math.hypot(x1 - x0, y1 - y0)
+    const n = Math.max(1, Math.floor(len / step))
+    for (let i = 0; i <= n; i++) {
+      const t = i / n
+      toolMotif(ctx, look.motif, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, r)
+    }
+  }
+  row(band, band, W - band, band)
+  row(band, H - band, W - band, H - band)
+  row(band, band + step, band, H - band - step)
+  row(W - band, band + step, W - band, H - band - step)
   const dash = 0.22 * pxPerCm
   ctx.setLineDash([dash, dash * 0.6])
   ctx.lineCap = 'round'
@@ -531,10 +597,59 @@ function coverMap(w: number, h: number, margin: number): CanvasTexture | null {
   ctx.strokeStyle = 'rgba(0,0,0,0.45)'
   roundRect(ctx, inset, inset + 1.5, W - 2 * inset, H - 2 * inset, inset * 0.8)
   ctx.stroke()
-  ctx.strokeStyle = c.stitch
+  ctx.strokeStyle = hex(look.stitch)
   roundRect(ctx, inset, inset, W - 2 * inset, H - 2 * inset, inset * 0.8)
   ctx.stroke()
   return new CanvasTexture(canvas)
+}
+
+/** The cover's size: the page plus its border, reaching to the spine (or a phone's ring margin). */
+function coverSize(layout: BinderLayout) {
+  return {
+    w: layout.pageW + layout.coverMargin + (layout.pages === 2 ? layout.spineGap / 2 : layout.ringMargin),
+    h: layout.pageH + 2 * layout.coverMargin,
+  }
+}
+
+/** Dress the cover and rings in a look: its colour, stitching, motif, finish and ring metal. */
+function dressCover(
+  cover: MeshStandardMaterial,
+  rings: MeshStandardMaterial,
+  layout: BinderLayout,
+  look: BinderLook,
+): CanvasTexture | null {
+  const { w, h } = coverSize(layout)
+  const tex = coverMap(w, h, layout.coverMargin, look)
+  // Without a canvas the cover is plainly painted
+  const tint = tex ? 0xffffff : look.cover
+  cover.color.copy(paint(tint))
+  cover.emissive.copy(paint(tint))
+  cover.map = cover.emissiveMap = tex
+  const f = BINDER_STYLE.finish[look.finish]
+  cover.roughness = f.roughness
+  cover.metalness = f.metalness
+  cover.bumpScale = f.bump
+  rings.color.copy(paint(BINDER_STYLE.ringMetal[look.ring]))
+  cover.needsUpdate = true
+  return tex
+}
+
+/**
+ * Restyle a built binder for another set, in place: the cover's colour,
+ * stitching, motif and finish, and the rings' metal. The old cover texture is
+ * disposed. The pages, sleeves and pockets are the same in every set.
+ */
+export function restyleBinder(parts: BinderParts, look: BinderLook): void {
+  if (parts.look === look) return
+  parts.look = look
+  const old = parts.cover.map
+  const tex = dressCover(parts.cover, parts.rings, parts.layout, look)
+  parts.textures = parts.textures.filter((t) => t !== old)
+  if (old) old.dispose()
+  if (tex) parts.textures.push(tex)
+  const shine = parts.shiny.find(([m]) => m === parts.cover)
+  // The reflection's lit strength; BinderAnimator eases the material toward it
+  if (shine) shine[1] = BINDER_STYLE.finish[look.finish].shine
 }
 
 // ── Layout helpers ──
@@ -552,6 +667,7 @@ export function buildBinder(
   scene: Scene,
   dims: DerivedDimensions,
   isMobile: boolean,
+  look: BinderLook,
 ): BinderParts {
   const s = BINDER_STYLE
   const layout = binderLayout(dims, isMobile)
@@ -582,24 +698,29 @@ export function buildBinder(
   }
   const room = roomReflection()
 
-  // Cover: padded, stitched leatherette
-  const coverW = pageW + coverMargin + (layout.pages === 2 ? spineGap / 2 : layout.ringMargin)
-  const coverH = pageH + 2 * coverMargin
-  const coverTex = coverMap(coverW, coverH, coverMargin)
-  if (coverTex) textures.push(coverTex)
+  // Cover: padded, stitched, in the set's look (see dressCover)
+  const { w: coverW, h: coverH } = coverSize(layout)
   const grain = grainMap()
   // Not one of the room's glows: BinderAnimator keeps a little of it by candlelight
   const coverMat = new MeshStandardMaterial({
-    color: coverTex ? 0xffffff : paint(0x1d2c63),
-    map: coverTex,
-    emissive: coverTex ? 0xffffff : paint(0x1d2c63),
-    emissiveMap: coverTex,
     emissiveIntensity: s.coverGlow.lit,
     bumpMap: grain,
-    bumpScale: 1.2,
-    roughness: 0.62,
+    envMap: room,
+    envMapIntensity: s.finish[look.finish].shine,
   })
   materials.push(coverMat)
+  shiny.push([coverMat, s.finish[look.finish].shine])
+  // Chrome or gold D-rings, dressed with the cover
+  const ringMat = new MeshStandardMaterial({
+    metalness: 1,
+    roughness: 0.22,
+    envMap: room,
+    envMapIntensity: s.shine.ring,
+  })
+  materials.push(ringMat)
+  shiny.push([ringMat, s.shine.ring])
+  const coverTex = dressCover(coverMat, ringMat, layout, look)
+  if (coverTex) textures.push(coverTex)
   if (grain) {
     // About one grain tile per 1.5 cm; the shared texture's repeat suits any cover of this layout
     grain.repeat.set(coverW / 1.5, coverH / 1.5)
@@ -741,17 +862,8 @@ export function buildBinder(
   leaf.group.visible = false
   root.add(leaf.group)
 
-  // Chrome D-rings on a ring plate along the spine (a phone's along its page's
-  // left edge), their feet in the pages' punched holes
-  const ringMat = new MeshStandardMaterial({
-    color: paint(s.colors.ring),
-    metalness: 1,
-    roughness: 0.22,
-    envMap: room,
-    envMapIntensity: s.shine.ring,
-  })
-  materials.push(ringMat)
-  shiny.push([ringMat, s.shine.ring])
+  // D-rings on a ring plate along the spine (a phone's along its page's left
+  // edge), their feet in the pages' punched holes
   const ringGeo = geo(new TorusGeometry(ringR, ringR * s.ring.tube, 12, 32, Math.PI))
   const ringX =
     layout.pages === 2
@@ -804,6 +916,8 @@ export function buildBinder(
     highlight,
     cards,
     cover: coverMat,
+    rings: ringMat,
+    look,
     shiny,
     materials,
     geometries,

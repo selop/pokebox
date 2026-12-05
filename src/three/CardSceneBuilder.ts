@@ -5,6 +5,7 @@ import type { useCardLoader } from '@/composables/useCardLoader'
 import type { ShaderStyle } from '@/types'
 import { buildCardMesh, CARD_ASPECT } from '@/three/buildCard'
 import { CARD_CATALOG } from '@/data/cardCatalog'
+import { roomFor } from '@/data/rooms'
 import { buildFanLayout } from '@/three/FanLayoutBuilder'
 import { buildStackLayout } from '@/three/StackLayoutBuilder'
 import { buildBinder } from '@/three/BinderLayoutBuilder'
@@ -37,7 +38,7 @@ export class CardSceneBuilder {
     } else if (this.store.cardDisplayMode === 'binder') {
       // The binder's pockets aren't card meshes: BinderAnimator fills them and
       // reports the card taken out of the binder, if any
-      buildBinder(scene, this.store.dimensions, this.store.isMobile)
+      buildBinder(scene, this.store.dimensions, this.store.isMobile, roomFor(this.store.currentSetId).binder)
       return []
     } else {
       return []

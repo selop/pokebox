@@ -101,8 +101,8 @@ const PRINT_W = 1024
 const PRINT_H = 640
 const printCache = new Map<RoomTheme, CanvasTexture | null>()
 
-/** One print shape, centred on the origin and about `r` in radius. */
-function drawShape(ctx: CanvasRenderingContext2D, shape: PrintShape, r: number) {
+/** One print shape, centred on the origin and about `r` in radius, filled in the current fill style. */
+export function drawShape(ctx: CanvasRenderingContext2D, shape: PrintShape, r: number) {
   ctx.beginPath()
   switch (shape) {
     case 'sparkle': // four-pointed star with pinched sides

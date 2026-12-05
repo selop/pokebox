@@ -56,7 +56,12 @@ import { CardSceneBuilder } from '@/three/CardSceneBuilder'
 import { FanAnimator } from '@/three/FanAnimator'
 import { StackAnimator } from '@/three/StackAnimator'
 import { BinderAnimator } from '@/three/BinderAnimator'
-import { disposeBinder, pocketMeshes, type BinderParts } from '@/three/BinderLayoutBuilder'
+import {
+  disposeBinder,
+  pocketMeshes,
+  restyleBinder,
+  type BinderParts,
+} from '@/three/BinderLayoutBuilder'
 import { CARD_CATALOG } from '@/data/cardCatalog'
 import { pageOf, preloadIds, viewIds, viewStart } from '@/data/binderPages'
 import { updateShaderUniforms } from '@/three/ShaderUniformUpdater'
@@ -524,10 +529,13 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     })
   }
 
-  /** Dress the box and its props for the current set, in place. */
+  /** Dress the box, its props and the binder for the current set, in place. */
   function dressScene() {
     if (!scene) return
-    applyRoom(scene, roomFor(store.currentSetId), wallTexture)
+    const room = roomFor(store.currentSetId)
+    applyRoom(scene, room, wallTexture)
+    const binder = binderParts()
+    if (binder) restyleBinder(binder, room.binder)
     dressProps(scene, packTexture(store.currentSetId), cardLoader?.getCardBackTexture() ?? null)
   }
 
