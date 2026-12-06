@@ -21,8 +21,6 @@ export const OPEN_TIMES_REDUCED = { lift: 0.25, shake: 0, tear: 0, drop: 0 }
 
 /** How far a hovered or focused pack rises, per pack height, and comes forward (cm). */
 const HOVER = { rise: 0.05, forward: 0.8 }
-/** The chosen pack's size in the middle, and how far it comes forward (cm). */
-const CHOSEN = { scale: 1.35, forward: 3 }
 
 type Phase = 'lift' | 'shake' | 'tear' | 'open' | 'drop'
 
@@ -78,6 +76,8 @@ export class PackAnimator {
     const pack = this.parts?.packs.find((p) => p.setId === setId)
     if (!pack || this.opening) return false
     const g = pack.group
+    // The name tags go with the choice, as the others sink away
+    for (const tag of this.parts!.tags) tag.visible = false
     this.opening = {
       pack,
       phase: 'lift',
@@ -114,6 +114,7 @@ export class PackAnimator {
     if (!parts || !o) return null
     for (const child of parts.root.children) child.visible = child === parts.row
     for (const pack of parts.packs) pack.group.visible = pack === o.pack
+    for (const tag of parts.tags) tag.visible = false
     o.phase = 'drop'
     o.start = time
     return parts
@@ -169,19 +170,18 @@ export class PackAnimator {
     // The middle of the band, in the row's space (the row slides on a phone)
     const target = parts.centre.clone()
     target.x -= parts.row.position.x
-    target.z += CHOSEN.forward
 
     if (o.phase === 'lift') {
       const e = ease(clamp01(elapsed / times.lift))
       g.position.lerpVectors(o.from, target, e)
       g.position.z += Math.sin(e * Math.PI) * 1.5
       g.rotation.set(o.fromTilt * (1 - e), o.fromTurn * (1 - e), o.fromRoll * (1 - e))
-      g.scale.setScalar(1 + (CHOSEN.scale - 1) * e)
+      g.scale.setScalar(1 + (parts.chosenScale - 1) * e)
       if (elapsed >= times.lift) this.next(o, time, o.reduced ? 'open' : 'shake')
       return
     }
     g.position.copy(target)
-    g.scale.setScalar(CHOSEN.scale)
+    g.scale.setScalar(parts.chosenScale)
 
     if (o.phase === 'shake') {
       const t = clamp01(elapsed / times.shake)

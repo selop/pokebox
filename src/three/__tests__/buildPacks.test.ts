@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest'
 import { Box3, Scene } from 'three'
-import { buildPackRow, disposePacks } from '@/three/buildPacks'
+import { buildPackRow, disposePacks, packLayout } from '@/three/buildPacks'
 import { PackAnimator, OPEN_TIMES } from '@/three/PackAnimator'
 import { SET_REGISTRY } from '@/data/cardCatalog'
 
@@ -20,6 +20,7 @@ describe('buildPackRow', () => {
     ['a laptop', box(35.57, 24.81, 19.8)],
     ['a wide monitor', box(60, 24.81, 19.8)],
     ['a shallow box', box(35.57, 24.81, 5)],
+    ['a tall window', box(32.4, 24.81, 19.8)],
   ])('stands every set’s pack inside the box on %s', (_name, dims) => {
     const scene = new Scene()
     const parts = build(scene, dims, false)
@@ -37,16 +38,58 @@ describe('buildPackRow', () => {
     }
   })
 
+  it.each([
+    ['a laptop', box(35.57, 24.81, 19.8)],
+    ['a wide monitor', box(60, 24.81, 19.8)],
+    ['a tall window', box(32.4, 24.81, 19.8)],
+  ])('makes the packs big on %s: packs and name tags fill most of the height', (_name, dims) => {
+    const layout = packLayout(dims, ids.length, false)
+    const lowest = Math.min(...layout.tiers.map((t) => t.top))
+    const highest = Math.max(...layout.tiers.map((t) => t.top))
+    const span = highest + layout.h - (lowest - layout.h * 0.15)
+    expect(span).toBeGreaterThan(dims.screenH * 0.5)
+    // Every set has its place, once
+    expect(layout.tiers.flatMap((t) => t.ids).sort()).toEqual(ids.map((_, i) => i))
+  })
+
+  it('stands the packs on two tiers on a tall window, the first row at the back and higher', () => {
+    const layout = packLayout(box(32.4, 24.81, 19.8), ids.length, false)
+    expect(layout.tiers).toHaveLength(2)
+    expect(layout.tiers[0]!.top).toBeGreaterThan(layout.tiers[1]!.top)
+    expect(layout.tiers[0]!.z).toBeLessThan(layout.tiers[1]!.z)
+    // One row on a wide monitor
+    expect(packLayout(box(60, 24.81, 19.8), ids.length, false).tiers).toHaveLength(1)
+  })
+
+  it('prints a name tag under every pack, on the riser, and hides them once a pack is chosen', () => {
+    // jsdom draws nothing: a 2D context that only measures text is enough to print the tags
+    const ctx = new Proxy(
+      {},
+      { get: (_t, key) => (key === 'measureText' ? () => ({ width: 50 }) : () => {}) },
+    )
+    const getContext = vi
+      .spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockImplementation(((type: string) => (type === '2d' ? ctx : null)) as never)
+    const parts = build(new Scene(), box(35.57, 24.81, 19.8), false)
+    getContext.mockRestore()
+    expect(parts.tags).toHaveLength(ids.length)
+    const animator = new PackAnimator(vi.fn(), vi.fn())
+    animator.attach(parts)
+    animator.choose(ids[1]!, 0, false)
+    expect(parts.tags.every((t) => !t.visible)).toBe(true)
+  })
+
   it('puts the packs one step apart in a row on a phone, the first in the middle', () => {
     const parts = build(new Scene(), box(7, 15, 12), true)
     expect(parts.packs[0]!.rest.x).toBe(0)
     expect(parts.packs[1]!.rest.x).toBeCloseTo(parts.step)
-    // One pack fills about half the phone's width
+    // One pack fills most of the phone's width, and a good share of its height
     expect(parts.w).toBeLessThan(7)
+    expect(parts.h).toBeGreaterThan(15 * 0.4)
   })
 
-  it('stands the current set’s pack forward of its neighbours', () => {
-    const parts = buildPackRow(new Scene(), box(35.57, 24.81, 19.8), ids, {
+  it('stands the current set’s pack forward of its neighbours in its row', () => {
+    const parts = buildPackRow(new Scene(), box(60, 24.81, 19.8), ids, {
       single: false,
       plain: false,
       currentSetId: ids[3]!,

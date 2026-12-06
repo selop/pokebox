@@ -37,7 +37,7 @@ import {
 } from '@/three/buildBox'
 import { roomFor } from '@/data/rooms'
 import { populateFurniture } from '@/three/buildFurniture'
-import { buildProps, dressProps, packTexture } from '@/three/buildProps'
+import { buildProps, dressProps, packTexture, type PropParts } from '@/three/buildProps'
 import { buildDepthShade, buildDust, tickDust } from '@/three/buildAir'
 import { buildPackRow, disposePacks, packScreenRect, tickPackLights, type PackParts } from '@/three/buildPacks'
 import { PackAnimator } from '@/three/PackAnimator'
@@ -1066,6 +1066,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
           single: store.packPickerSingle,
           plain: store.renderMode === 'xray',
           currentSetId: store.currentSetId,
+          labels: Object.fromEntries(SET_REGISTRY.map((d) => [d.id, d.label])),
         },
       )
       packAnimator.attach(packs)
@@ -1079,9 +1080,13 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     for (const mesh of cardMeshes.value) mesh.visible = !covered
     const binder = binderParts()
     if (binder) binder.root.visible = !covered
-    // The set's pack leaning in the corner would stand behind the picker's first pack
-    const prop = (scene.userData.props as { pack?: Mesh } | undefined)?.pack
-    if (prop) prop.visible = !wanted && !!prop.material && !!(prop.material as MeshStandardMaterial).map
+    // The props would stand among the picker's packs: the set's pack in the corner, the deck and the dice
+    const props = scene.userData.props as PropParts | undefined
+    if (props) {
+      const prop = props.pack
+      prop.visible = !wanted && !!prop.material.map
+      for (const mesh of props.others) mesh.visible = !wanted
+    }
 
     const live = packs ?? spentPacks
     if (!live) return
@@ -1101,10 +1106,11 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       const el = document.querySelector<HTMLElement>(`[data-pack="${pack.setId}"]`)
       if (!el) continue
       const r = packScreenRect(packs, pack, camera, viewport)
-      el.style.setProperty('--x', `${r.left + r.width / 2}px`)
-      el.style.setProperty('--y', `${r.top + r.height / 2}px`)
-      el.style.setProperty('--w', `${r.width}px`)
-      el.style.setProperty('--h', `${r.height}px`)
+      // Whole pixels: the buttons only take clicks and show the focus ring, which shouldn't shimmer
+      el.style.setProperty('--x', `${Math.round(r.left + r.width / 2)}px`)
+      el.style.setProperty('--y', `${Math.round(r.top + r.height / 2)}px`)
+      el.style.setProperty('--w', `${Math.round(r.width)}px`)
+      el.style.setProperty('--h', `${Math.round(r.height)}px`)
     }
   }
 

@@ -9,7 +9,9 @@ import { PACK_IMAGES } from '@/data/packImages'
  * (buildPacks, PackAnimator); this is a transparent dialog over them with a
  * real button on each pack, which useThreeScene.syncPicker moves over its pack
  * every frame (`--x`, `--y`, `--w`, `--h`), so pointer, keyboard and screen
- * reader all work as they would on plain HTML. A bar along the bottom says
+ * reader all work as they would on plain HTML. The set names are printed on
+ * tags on the riser (buildPacks), so they move with the packs exactly; the
+ * buttons carry them for screen readers. A bar along the bottom says
  * what to do and holds Close (and, on a phone, previous and next).
  */
 
@@ -135,12 +137,7 @@ const hint = computed(() => {
       @mouseenter="hover(set.id)"
       @mouseleave="hover(null)"
       @focus="hover(set.id)"
-    >
-      <span class="pack-name" aria-hidden="true">
-        {{ set.label }}
-        <span v-if="set.id === store.currentSetId" class="pack-now">Showing now</span>
-      </span>
-    </button>
+    />
 
     <div class="picker-bar">
       <button
@@ -208,52 +205,9 @@ const hint = computed(() => {
   cursor: default;
 }
 
-.pack-name {
-  position: absolute;
-  top: calc(100% + 10px);
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 3px 10px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.92);
-  font: 700 13px var(--font);
-  color: var(--ink);
-  white-space: nowrap;
-  pointer-events: none;
-}
-
-.pack-now {
-  font-weight: 500;
-  font-size: 12px;
-  color: var(--ink-soft);
-}
-
-.pack-now::before {
-  content: '';
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-right: 5px;
-  border-radius: 50%;
-  background: var(--pika);
-  box-shadow: 0 0 0 1px var(--ink);
-  vertical-align: 1px;
-}
-
-.picker--opening .pack-name {
-  opacity: 0;
-}
-
-/* One at a time: only the pack in the middle carries its name and takes clicks */
+/* One at a time: only the pack in the middle takes clicks */
 .picker--single .pack:not(.pack--focus) {
   pointer-events: none;
-}
-
-.picker--single .pack:not(.pack--focus) .pack-name {
-  display: none;
 }
 
 .picker-bar {

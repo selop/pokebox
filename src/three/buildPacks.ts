@@ -69,12 +69,18 @@ export const PACK_STYLE = {
    * pixels: the toolbar, and the picker's name labels and hint bar. The packs
    * stand between them.
    */
-  uiPx: { desktop: { top: 40, bottom: 120 }, phone: { top: 116, bottom: 150 } },
-  /** Share of the band between toolbar and hint bar a pack may use. */
-  fitHeight: 0.62,
-  /** Share of the window's width the row (desktop) or one pack (phone) may use. */
-  fitWidth: { desktop: 0.68, phone: 0.5 },
+  uiPx: { desktop: { top: 64, bottom: 100 }, phone: { top: 120, bottom: 100 } },
+  /** Share of the band between toolbar and hint bar the packs and their name tags may use. */
+  fitHeight: 0.94,
+  /** Share of the window's width a row (desktop) or one pack (phone) may use. */
+  fitWidth: { desktop: 0.84, phone: 0.62 },
   riser: { depth: 4.5, color: 0xc9a878, glow: 0.25 },
+  /**
+   * The name tag on the riser's face under each pack, per pack height: its
+   * height (two lines on the current set's, which says "Showing now") and the
+   * gap under the riser's top edge.
+   */
+  tag: { height: 0.095, current: 1.4, gap: 0.035, px: 64 },
 }
 
 export interface PackMesh {
@@ -102,8 +108,12 @@ export interface PackParts {
   step: number
   /** One at a time (phone), or all in an arc. */
   single: boolean
-  /** The middle of the band between the toolbar and the hint bar, on the packs' plane. */
+  /** Where the chosen pack opens: the middle of the band between the toolbar and the hint bar, in front of the riser. */
   centre: Vector3
+  /** How much the chosen pack grows in the middle. */
+  chosenScale: number
+  /** The name tags on the riser, which go with it once the cards are dealt. */
+  tags: Mesh[]
   /** In the wireframe box nothing is lit, so the packs carry their own light. */
   plain: boolean
   wrappers: MeshStandardMaterial[]
@@ -265,17 +275,31 @@ function uiFrame(single: boolean) {
   return { top: (px.top * k) / h, bottom: (px.bottom * k) / h }
 }
 
+/** One tier of the riser and the packs standing on it, in reading order. */
+export interface PackTier {
+  /** Indexes of its packs. */
+  ids: number[]
+  /** Height of its top, where the packs stand. */
+  top: number
+  /** Middle of its top, front to back, and its depth. */
+  z: number
+  depth: number
+}
+
 /**
- * How big the packs are and where they stand, so they fit the box and show
- * between the toolbar and the hint bar as seen from the eye at rest.
+ * How big the packs are and where they stand, so they fill the band between
+ * the toolbar and the hint bar as seen from the eye at rest, centred in it,
+ * and fit the box. On a desktop the packs stand in one arc, or in two on a
+ * stepped riser when that makes them bigger (a tall window); one at a time
+ * they are sized from the height as well as the width.
  */
 export function packLayout(dims: DerivedDimensions, count: number, single: boolean) {
   const s = PACK_STYLE
   const frame = uiFrame(single)
+  const margin = 0.3
   // The packs' own depth (lean and pillow) and how far the arc and the current pack come forward;
   // a shallow box flattens the arc, like the binder's V. Sized from the box first, so roughly.
-  const margin = 0.3
-  const roughH = dims.screenH * 0.4
+  const roughH = dims.screenH * 0.6
   const thick = roughH * Math.sin(s.lean) + 2 * roughH * s.aspect * s.bulge
   const forward = s.arc.forward + s.current
   const flatten = Math.min(1, Math.max(0, (dims.boxD - 2 * margin - thick) / forward))
@@ -283,26 +307,78 @@ export function packLayout(dims: DerivedDimensions, count: number, single: boole
     Math.max(dims.boxD * s.depth, margin + forward * flatten + thick / 2),
     dims.boxD - margin - thick / 2,
   )
+  // A tier is deep enough for a pack leaning back and coming forward, but never out of the box's front
+  const depth = Math.max(s.riser.depth, thick + forward * flatten + 0.6)
   // Behind the screen plane things look smaller by this much from the eye
-  const seen = dims.eyeDefaultZ / (dims.eyeDefaultZ - z)
+  const seen = (at: number) => dims.eyeDefaultZ / (dims.eyeDefaultZ - at)
   const bandTop = dims.screenH * (0.5 - frame.top)
   const bandBottom = dims.screenH * (frame.bottom - 0.5)
-  const byHeight = ((bandTop - bandBottom) * s.fitHeight) / seen
-  const across = single ? 1 : count * s.step.desktop
-  const byWidth =
-    (dims.screenW * s.fitWidth[single ? 'phone' : 'desktop']) / seen / across / s.aspect
-  // Never taller than the box minus the riser, nor so deep the arc leaves the box
-  const h = Math.min(byHeight, byWidth, dims.screenH * 0.6)
+  const mid = (bandTop + bandBottom) / 2
+  const half = ((bandTop - bandBottom) / 2) * s.fitHeight
+  // Per pack height: under a tier's top its name tag, above it the pack and room to lift on hover
+  const below = s.tag.gap + s.tag.height * s.tag.current + 0.02
+  const above = 1 + 0.06
+
+  const plan = (rows: 1 | 2) => {
+    const sF = seen(z)
+    const sB = seen(z - (rows - 1) * depth)
+    // The stack from the lowest tag (a under the foot) to the top of the highest pack (b over it), per pack height
+    const a = below
+    const b = rows === 1 ? above : 2 * above + below
+    // Centred in the band the stack spans K + h * L on the screen; it may span the band
+    const K = (2 * mid * (sB - sF)) / (sB + sF)
+    const L = b * sB + a * sF - ((b * sB - a * sF) * (sB - sF)) / (sB + sF)
+    const byHeight = (2 * half - K) / L
+    const perRow = single ? 1 : Math.ceil(count / rows)
+    const across = single ? 1 : perRow * s.step.desktop
+    const room = Math.min(
+      (dims.screenW * s.fitWidth[single ? 'phone' : 'desktop']) / sF,
+      dims.screenW - 2 * margin,
+    )
+    const byWidth = room / across / s.aspect
+    const h = Math.min(byHeight, byWidth, (dims.screenH - 2 * margin) / (a + b))
+    // Centred in the band, kept inside the box
+    const c = (2 * mid - b * h * sB + a * h * sF) / (sB + sF)
+    const foot = Math.min(
+      Math.max(c, -dims.screenH / 2 + margin + a * h),
+      dims.screenH / 2 - margin - b * h,
+    )
+    return { rows, h, foot, perRow }
+  }
+  const one = plan(1)
+  // Two rows only when the back tier fits the box, and only when the packs come out clearly bigger
+  const two = !single && count > 3 && z - 1.5 * depth > -dims.boxD + margin ? plan(2) : null
+  const pick = two && two.h > one.h * 1.1 ? two : one
+
+  const h = pick.h
   const w = h * s.aspect
-  const riserTop = Math.max(bandBottom / seen + 0.4, -dims.screenH / 2 + 0.5)
+  const tiers: PackTier[] = []
+  for (let r = 0; r < pick.rows; r++) {
+    // The back tier (first in reading order) stands one pack and a tag higher
+    const back = pick.rows - 1 - r
+    const ids: number[] = []
+    for (let i = r * pick.perRow; i < Math.min(count, (r + 1) * pick.perRow); i++) ids.push(i)
+    if (single) ids.splice(0, ids.length, ...Array.from({ length: count }, (_, i) => i))
+    tiers.push({ ids, top: pick.foot + back * h * (above + below), z: z - back * depth, depth })
+  }
+  // The riser's front face, just ahead of its packs; the chosen pack comes out in front of it to open
+  const front = Math.min(z + forward * flatten + thick / 2 + 0.3, -0.1)
+  const chosenZ = front + thick + 0.4
+  const near = seen(chosenZ)
   return {
     w,
     h,
     z,
-    riserTop,
+    tiers,
     step: w * s.step[single ? 'phone' : 'desktop'],
     flatten,
-    centre: new Vector3(0, (bandTop + bandBottom) / 2 / seen, z),
+    depth,
+    thick,
+    front,
+    /** Where the chosen pack opens: the middle of the band, in front of the riser. */
+    centre: new Vector3(0, mid / near, chosenZ),
+    /** It grows there, as far as the band allows. */
+    chosenScale: Math.max(1, Math.min(1.35, (2 * half * 0.85) / near / h)),
   }
 }
 
@@ -359,16 +435,92 @@ function buildPack(
   return { setId, group, strip }
 }
 
+const tagCanvases = new Map<string, CanvasTexture>()
+const TAG_FONT = '"M PLUS Rounded 1c", system-ui, sans-serif'
+
 /**
- * Every set's pack, in the given order, on an oak riser: a shallow arc on a
- * desktop, a row on a phone that PackAnimator slides to bring one to the
- * middle. The current set's pack stands a little forward.
+ * A set's name tag, printed on card and pinned to the riser under its pack:
+ * the name, and on the current set's tag "Showing now" with a yellow dot, in
+ * the interface's font and colours. Redrawn once the font has loaded. Cached
+ * per set and state, so a rebuild reuses it.
+ */
+function tagTexture(label: string, current: boolean): CanvasTexture | null {
+  const key = `${label}|${current}`
+  const cached = tagCanvases.get(key)
+  if (cached) return cached
+  const px = PACK_STYLE.tag.px
+  const canvas = document.createElement('canvas')
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return null
+  const name = `800 ${Math.round(px * 0.44)}px ${TAG_FONT}`
+  const now = `700 ${Math.round(px * 0.34)}px ${TAG_FONT}`
+  const draw = () => {
+    ctx.font = name
+    const nameW = ctx.measureText(label).width
+    ctx.font = now
+    const nowW = current ? ctx.measureText('Showing now').width + px * 0.3 : 0
+    canvas.width = Math.ceil(Math.max(nameW, nowW) + px * 0.7)
+    canvas.height = Math.round(px * (current ? PACK_STYLE.tag.current : 1))
+    const r = px * 0.2
+    const line = Math.max(2, px * 0.05)
+    ctx.beginPath()
+    ctx.roundRect(line / 2, line / 2, canvas.width - line, canvas.height - line, r)
+    ctx.fillStyle = current ? '#fff3b8' : '#ffffff'
+    ctx.fill()
+    ctx.lineWidth = line
+    ctx.strokeStyle = '#1b2a5c'
+    ctx.stroke()
+    ctx.fillStyle = '#1b2a5c'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = name
+    const cx = canvas.width / 2
+    ctx.fillText(label, cx, current ? px * 0.48 : px * 0.53)
+    if (!current) return
+    ctx.font = now
+    const y = px * 1.0
+    const dot = px * 0.08
+    const textX = cx + dot * 1.6
+    ctx.fillStyle = '#56628f'
+    ctx.fillText('Showing now', textX, y)
+    const left = textX - ctx.measureText('Showing now').width / 2 - dot * 2
+    ctx.beginPath()
+    ctx.arc(left, y, dot, 0, Math.PI * 2)
+    ctx.fillStyle = '#ffcb05'
+    ctx.fill()
+    ctx.lineWidth = Math.max(1, px * 0.025)
+    ctx.strokeStyle = '#1b2a5c'
+    ctx.stroke()
+  }
+  draw()
+  const tex = new CanvasTexture(canvas)
+  tex.anisotropy = 4
+  tagCanvases.set(key, tex)
+  // The interface's font may still be loading: draw again with it, at the same width share
+  document.fonts?.load(name).then(() => {
+    draw()
+    tex.needsUpdate = true
+  })
+  return tex
+}
+
+/**
+ * Every set's pack, in the given order, standing on an oak riser with its
+ * name tag pinned to the riser under it: a shallow arc on a desktop (two
+ * tiers on a tall window, so the packs can be bigger), a row on a phone that
+ * PackAnimator slides to bring one to the middle. The current set's pack
+ * stands a little forward.
  */
 export function buildPackRow(
   scene: Scene,
   dims: DerivedDimensions,
   setIds: string[],
-  options: { single: boolean; plain: boolean; currentSetId: string },
+  options: {
+    single: boolean
+    plain: boolean
+    currentSetId: string
+    labels?: Record<string, string>
+  },
 ): PackParts {
   const s = PACK_STYLE
   const ids = setIds.filter((id) => packTexture(id))
@@ -386,57 +538,94 @@ export function buildPackRow(
     step: layout.step,
     single: options.single,
     centre: layout.centre,
+    chosenScale: layout.chosenScale,
+    tags: [],
     plain: options.plain,
     wrappers: [],
     materials: [],
     geometries: [],
   }
 
-  // An oak riser under the packs, its top where they stand
-  const floorY = -dims.screenH / 2
-  const riserH = layout.riserTop - floorY
-  const riserW = options.single ? dims.screenW * 1.2 : layout.step * n + layout.w * 0.4
-  const riserGeo = new RoundedBoxGeometry(riserW, riserH, s.riser.depth, 3, 0.3)
+  // The box's own oak scan, when it has one, so the riser reads as a plinth of the same wood
+  const oak = (scene.userData.room as { wood?: MeshStandardMaterial[] } | undefined)?.wood?.[1]
   const riserMat = new MeshStandardMaterial({
-    color: paint(s.riser.color),
-    emissive: paint(s.riser.color),
+    color: oak?.map ? oak.color.clone() : paint(s.riser.color),
+    emissive: oak?.map ? oak.color.clone() : paint(s.riser.color),
     emissiveIntensity: options.plain ? s.glow.plain : s.riser.glow,
     roughness: 0.7,
+    map: oak?.map ?? null,
+    emissiveMap: oak?.map ?? null,
+    normalMap: oak?.normalMap ?? null,
   })
-  parts.geometries.push(riserGeo)
   parts.materials.push(riserMat)
-  const riser = new Mesh(riserGeo, riserMat)
-  riser.position.set(0, floorY + riserH / 2, layout.z)
-  riser.castShadow = riser.receiveShadow = true
-  root.add(riser)
   if (!options.plain) {
     const glows = (scene.userData.glowMaterials ??= []) as [MeshStandardMaterial, number][]
     glows.push([riserMat, s.riser.glow])
   }
 
-  ids.forEach((setId, i) => {
-    const made = buildPack(parts, setId)
-    if (!made) return
-    // -0.5 at the left end of the arc, 0.5 at the right
-    const t = options.single || n < 2 ? 0 : i / (n - 1) - 0.5
-    const x = options.single ? i * layout.step : t * layout.step * (n - 1)
-    const forward =
-      (s.arc.forward * 4 * t * t + (setId === options.currentSetId ? s.current : 0)) *
-      layout.flatten
-    const jitter = Math.sin(i * 12.9898) * 0.5
-    const pack: PackMesh = {
-      ...made,
-      rest: new Vector3(x, layout.riserTop + (layout.h / 2) * Math.cos(s.lean), layout.z + forward),
-      restTurn: -t * s.arc.turn + (options.single ? 0 : jitter * 0.12),
-      restTilt: -s.lean - jitter * 0.04,
-      restRoll: options.single ? 0 : jitter * 0.03,
-    }
-    pack.group.rotation.order = 'YXZ'
-    pack.group.position.copy(pack.rest)
-    pack.group.rotation.set(pack.restTilt, pack.restTurn, pack.restRoll)
-    row.add(pack.group)
-    parts.packs.push(pack)
-  })
+  const floorY = -dims.screenH / 2
+  for (const tier of layout.tiers) {
+    const count = tier.ids.length
+    // An oak riser under the tier, from the floor to where its packs stand; its front just ahead of them
+    const front = layout.front - (layout.z - tier.z)
+    const riserH = tier.top - floorY
+    const riserW = options.single ? dims.screenW * 1.2 : layout.step * count + layout.w * 0.4
+    const riserGeo = new RoundedBoxGeometry(riserW, riserH, layout.depth, 3, 0.3)
+    parts.geometries.push(riserGeo)
+    const riser = new Mesh(riserGeo, riserMat)
+    riser.position.set(0, floorY + riserH / 2, front - layout.depth / 2)
+    riser.castShadow = riser.receiveShadow = true
+    root.add(riser)
+
+    tier.ids.forEach((index, i) => {
+      const setId = ids[index]!
+      const made = buildPack(parts, setId)
+      if (!made) return
+      // -0.5 at the left end of the arc, 0.5 at the right
+      const t = options.single || count < 2 ? 0 : i / (count - 1) - 0.5
+      const x = options.single ? i * layout.step : t * layout.step * (count - 1)
+      const current = setId === options.currentSetId
+      const forward = (s.arc.forward * 4 * t * t + (current ? s.current : 0)) * layout.flatten
+      const jitter = Math.sin(index * 12.9898) * 0.5
+      const pack: PackMesh = {
+        ...made,
+        rest: new Vector3(x, tier.top + (layout.h / 2) * Math.cos(s.lean), tier.z + forward),
+        restTurn: -t * s.arc.turn + (options.single ? 0 : jitter * 0.12),
+        restTilt: -s.lean - jitter * 0.04,
+        restRoll: options.single ? 0 : jitter * 0.03,
+      }
+      pack.group.rotation.order = 'YXZ'
+      pack.group.position.copy(pack.rest)
+      pack.group.rotation.set(pack.restTilt, pack.restTurn, pack.restRoll)
+      row.add(pack.group)
+      parts.packs.push(pack)
+
+      // Its name tag on the riser's face, printed, so it moves with the box exactly
+      const map = tagTexture(options.labels?.[setId] ?? setId, current)
+      if (!map) return
+      const image = map.image as HTMLCanvasElement
+      const tagH = layout.h * s.tag.height * (current ? s.tag.current : 1)
+      const tagW = Math.min(tagH * (image.width / image.height), layout.step * 0.94)
+      const tagGeo = new PlaneGeometry(tagW, tagH)
+      const tagMat = new MeshStandardMaterial({
+        map,
+        emissive: 0xffffff,
+        emissiveMap: map,
+        emissiveIntensity: options.plain ? s.glow.plain : s.glow.lit,
+        roughness: 0.8,
+        // The canvas is clear round the tag's rounded corners
+        alphaTest: 0.5,
+      })
+      parts.geometries.push(tagGeo)
+      parts.materials.push(tagMat)
+      parts.wrappers.push(tagMat)
+      const tag = new Mesh(tagGeo, tagMat)
+      tag.position.set(x, tier.top - layout.h * s.tag.gap - tagH / 2, front + 0.02)
+      tag.receiveShadow = true
+      row.add(tag)
+      parts.tags.push(tag)
+    })
+  }
   scene.add(root)
   return parts
 }

@@ -30,9 +30,11 @@ const PACK_ASPECT = 472 / 862
 const DECK_TOP_BLANK = 0x2a66c8 // until the card back has loaded
 
 /** The materials dressProps re-textures, kept on `scene.userData.props` by buildProps. */
-interface PropParts {
+export interface PropParts {
   pack: Mesh<PlaneGeometry, MeshStandardMaterial>
   deckTop: MeshStandardMaterial
+  /** The deck and the dice, hidden behind the set picker with the pack. */
+  others: Mesh[]
 }
 
 const packTextures = new Map<string, Texture>()
@@ -113,7 +115,9 @@ export function buildProps(
     glows.push([made, PROP_GLOW]) // "Dim lights" fades these with the walls'
     return made
   }
+  const others: Mesh[] = []
   const place = (mesh: Mesh) => {
+    others.push(mesh)
     mesh.castShadow = mesh.receiveShadow = true
     scene.add(mesh)
     return mesh
@@ -176,6 +180,7 @@ export function buildProps(
     die.rotation.y = spin
   }
 
-  scene.userData.props = { pack: packMesh, deckTop } satisfies PropParts
+  others.splice(others.indexOf(packMesh), 1)
+  scene.userData.props = { pack: packMesh, deckTop, others } satisfies PropParts
   dressProps(scene, pack, cardBack)
 }
