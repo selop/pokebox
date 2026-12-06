@@ -274,39 +274,33 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     participant User
-    participant Modal as BoosterPackModal
+    participant Picker as BoosterPackModal
     participant Store as Pinia Store
     participant Catalog as cardCatalog
     participant Scene as useThreeScene
+    participant Packs as PackAnimator
     participant Fan as FanAnimator
 
-    User->>Modal: click pack
-    Modal->>Store: openPack(setId)
-    Note over Modal: CSS phases:<br/>focus (0.5s) → shake (0.3s) → burst (0.4s)
-    Store->>Store: packOpeningPhase = 'css-anim'
+    User->>Picker: click a pack's button (over its 3D pack)
+    Picker->>Store: openPack(setId)
+    Store->>Store: packOpeningPhase = 'opening'
 
-    par CSS animation + set loading
-        Modal->>Modal: animate focus → shake → burst
+    par opening in the box + set loading
+        Scene->>Packs: choose(setId): lift, shake, tear
         Store->>Catalog: loadSetCatalog(setId)
     end
 
-    alt set loaded before CSS finishes
+    Packs->>Store: packOpened()
+    alt set loaded
         Store->>Store: packOpeningPhase = 'cascade'
-    else CSS finishes before set loads
-        Store->>Store: packOpeningPhase = 'waiting-load'
-        Note over Store: wait for catalog...
+    else still loading
+        Store->>Store: packOpeningPhase = 'waiting-load' (the open pack sways)
         Store->>Store: packOpeningPhase = 'cascade'
     end
 
-    Store->>Scene: close modal, rebuild fan
-    Scene->>Fan: intro with origin at screen center
-    Note over Fan: cards burst from single point<br/>staggered pop-up animation
-    Fan->>Fan: auto-reveal after 0.5s
-    Store->>Store: packOpeningPhase = 'idle'
-```
-
-## Data Flow: Fan-Zoom DOF Transition
-
+    Scene->>Packs: mouth(), spend(): the spent pack drops away
+    Scene->>Fan: rebuild with the intro origin at the pack's mouth
+    Fan->>Store: packOpeningPhase = 'idle' when the intro ends
 ```mermaid
 sequenceDiagram
     participant User

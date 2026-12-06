@@ -16,15 +16,16 @@ test.describe('Mobile stack cards', () => {
   })
 
   test('pack opening enters stack mode and hides modal', async ({ page }) => {
-    // Open the booster modal
+    // Open the set picker
     await page.locator('.set-btn').click()
-    await expect(page.locator('.booster-backdrop')).toBeVisible()
+    await expect(page.locator('.picker')).toBeVisible()
 
-    // Click a non-active pack
-    await page.locator('.booster-pack:not(.active)').first().click()
+    // Bring the next pack to the middle and open it
+    await page.locator('button[aria-label="Next pack"]').click()
+    await page.locator('.pack.pack--focus').click()
 
-    // Modal should close after animation + load
-    await expect(page.locator('.booster-backdrop')).toBeHidden({ timeout: 10000 })
+    // The picker closes once the pack is open and the set has loaded
+    await expect(page.locator('.picker')).toBeHidden({ timeout: 10000 })
   })
 
   test('the dock stays in stack mode and shows Stack as the view', async ({ page }) => {
@@ -32,9 +33,10 @@ test.describe('Mobile stack cards', () => {
 
     // Open pack to enter stack mode
     await page.locator('.set-btn').click()
-    await expect(page.locator('.booster-backdrop')).toBeVisible()
-    await page.locator('.booster-pack:not(.active)').first().click()
-    await expect(page.locator('.booster-backdrop')).toBeHidden({ timeout: 10000 })
+    await expect(page.locator('.picker')).toBeVisible()
+    await page.locator('button[aria-label="Next pack"]').click()
+    await page.locator('.pack.pack--focus').click()
+    await expect(page.locator('.picker')).toBeHidden({ timeout: 10000 })
 
     await expect(page.locator('.view-btn[aria-pressed="true"]')).toHaveText('Stack')
     await expect(page.locator('button[aria-label="Previous card"]')).toBeVisible()
@@ -46,9 +48,10 @@ test.describe('Mobile stack cards', () => {
 
   test('Single in the view switch leaves the stack', async ({ page }) => {
     await page.locator('.set-btn').click()
-    await expect(page.locator('.booster-backdrop')).toBeVisible()
-    await page.locator('.booster-pack:not(.active)').first().click()
-    await expect(page.locator('.booster-backdrop')).toBeHidden({ timeout: 10000 })
+    await expect(page.locator('.picker')).toBeVisible()
+    await page.locator('button[aria-label="Next pack"]').click()
+    await page.locator('.pack.pack--focus').click()
+    await expect(page.locator('.picker')).toBeHidden({ timeout: 10000 })
 
     await page.locator('.view-btn:has-text("Single")').click()
     await expect(page.locator('.view-btn[aria-pressed="true"]')).toHaveText('Single')
