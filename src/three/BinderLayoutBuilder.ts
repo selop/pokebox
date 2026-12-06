@@ -61,6 +61,8 @@ export const BINDER_STYLE = {
    * pixels: the toolbar's middle is free on a desktop, the dock (with its hint
    * line) sits along the bottom. The binder is fitted between them, so the
    * dock never covers the bottom row of pockets, even in a short window.
+   * The bottom is at least this, more while the camera prompt shows
+   * (measured from the page, see uiFrame).
    */
   uiPx: { desktop: { top: 40, bottom: 132 }, phone: { top: 116, bottom: 140 } },
   /** Distance behind the screen plane, as a share of the box depth. */
@@ -155,13 +157,27 @@ export interface UiFrame {
   bottom: number
 }
 
+/**
+ * How far up the window the bottom stack (the dock, and the camera prompt
+ * while it shows) reaches, in CSS pixels; 0 before it is laid out. A prompt
+ * on its way out doesn't count.
+ */
+function bottomStackPx(h: number): number {
+  if (typeof document === 'undefined') return 0
+  const shown = document.querySelectorAll('.bottom-stack > :not(.prompt-leave-active)')
+  let top = h
+  for (const el of shown) top = Math.min(top, el.getBoundingClientRect().top)
+  return h - top
+}
+
 /** The interface's frame in the current window. */
 function uiFrame(isMobile: boolean): UiFrame {
   const px = BINDER_STYLE.uiPx[isMobile ? 'phone' : 'desktop']
   const h = typeof window === 'undefined' ? 900 : Math.max(window.innerHeight, 1)
+  const bottom = Math.max(px.bottom, bottomStackPx(h))
   // Never let the interface squeeze the binder below half the window
-  const k = Math.min(1, (0.5 * h) / (px.top + px.bottom))
-  return { top: (px.top * k) / h, bottom: (px.bottom * k) / h }
+  const k = Math.min(1, (0.5 * h) / (px.top + bottom))
+  return { top: (px.top * k) / h, bottom: (bottom * k) / h }
 }
 
 /**
@@ -973,14 +989,26 @@ export function fillPage(
     }
     pocket.userData.cardId = id
     pocket.visible = id !== null
-    const map = id ? thumb(id) : null
-    const m = pocket.material
-    if (m.map !== map) {
-      m.map = m.emissiveMap = map
-      m.color.copy(paint(map ? 0xffffff : BINDER_STYLE.colors.emptyPocket)).multiplyScalar(BINDER_STYLE.cardAlbedo)
-      m.needsUpdate = true
-    }
+    showThumb(pocket, thumb)
   }
+}
+
+/**
+ * Give each pocket of `page` its card's thumbnail as it is now, keeping its
+ * card and place: for thumbnails that arrive while a page is turning.
+ */
+export function retexturePage(page: BinderPage, thumb: (id: string) => Texture | null): void {
+  for (const pocket of page.pockets) showThumb(pocket, thumb)
+}
+
+function showThumb(pocket: BinderPage['pockets'][number], thumb: (id: string) => Texture | null): void {
+  const id = pocket.userData.cardId as string | null
+  const map = id ? thumb(id) : null
+  const m = pocket.material
+  if (m.map === map) return
+  m.map = m.emissiveMap = map
+  m.color.copy(paint(map ? 0xffffff : BINDER_STYLE.colors.emptyPocket)).multiplyScalar(BINDER_STYLE.cardAlbedo)
+  m.needsUpdate = true
 }
 
 /** Remove the binder and free its geometry and materials (the thumbnails belong to the loader). */

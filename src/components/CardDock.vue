@@ -313,7 +313,7 @@ const slideshowLabel = computed(
             ref="inputRef"
             v-model="query"
             type="search"
-            :placeholder="store.isMobile ? 'Search' : 'Search all sets'"
+            :placeholder="store.isMobile || store.viewportWidth <= 768 ? 'Search' : 'Search all sets'"
             aria-label="Search all sets"
             role="combobox"
             aria-controls="dock-search-results"
@@ -726,12 +726,25 @@ button:focus-visible {
     position: static;
     flex: 1;
     min-width: 0;
+    container-type: inline-size;
   }
 
   .search-field input {
     width: 100%;
     /* 16px keeps iOS from zooming the page on focus */
     font-size: 16px;
+  }
+
+  /* Too narrow for the word (a small phone, single view's extra button): the magnifier alone says search */
+  @container (max-width: 100px) {
+    .search-field input::placeholder {
+      color: transparent;
+    }
+  }
+
+  /* While searching, the field takes the row; the arrows and the page label come back on leaving it */
+  .dock:has(.search:focus-within) :is(.dock-prev, .dock-next, .page-label, .slideshow-btn) {
+    display: none;
   }
 
   .results {

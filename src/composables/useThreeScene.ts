@@ -1250,6 +1250,17 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     },
   )
 
+  // The binder fits itself above the bottom stack: refit when the camera prompt comes or goes
+  watch(
+    () => store.showInstructions,
+    () => {
+      const phase = store.packOpeningPhase
+      if (store.cardDisplayMode !== 'binder' || phase === 'opening' || phase === 'waiting-load') return
+      rebuildScene()
+    },
+    { flush: 'post' },
+  )
+
   // A deep link or a search result asks the binder to open a card
   watch(() => store.binderOpenCardId, syncBinder)
 
