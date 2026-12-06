@@ -10,7 +10,8 @@ import { PACK_STYLE } from '@/three/buildPacks'
  * holds the open pack, wobbling gently, while the set is still loading. Once
  * the cards are out, the spent pack drops away and `onSpent` frees it.
  *
- * Under reduced motion the pack only lifts; there is no shake, tear or drop.
+ * Under reduced motion the chosen pack only lifts (no shake, tear or drop),
+ * the others go at once instead of sinking, and hovered packs don't rise.
  */
 
 /** Seconds per phase of opening. */
@@ -118,7 +119,13 @@ export class PackAnimator {
     return parts
   }
 
-  tick(time: number, dt: number, hovered: ReadonlySet<string>, centreIndex: number): void {
+  tick(
+    time: number,
+    dt: number,
+    hovered: ReadonlySet<string>,
+    centreIndex: number,
+    reduced = false,
+  ): void {
     const parts = this.parts
     if (!parts) return
     const o = this.opening
@@ -131,10 +138,16 @@ export class PackAnimator {
     }
 
     const k = 1 - Math.pow(0.0005, dt)
-    this.sink += ((o ? 1 : 0) - this.sink) * (1 - Math.pow(0.02, dt))
+    this.sink = reduced
+      ? o
+        ? 1
+        : 0
+      : this.sink + ((o ? 1 : 0) - this.sink) * (1 - Math.pow(0.02, dt))
     for (const pack of parts.packs) {
       if (o && pack === o.pack) continue
-      const up = (this.lift.get(pack) ?? 0) + ((!o && hovered.has(pack.setId) ? 1 : 0) - (this.lift.get(pack) ?? 0)) * k
+      const up =
+        (this.lift.get(pack) ?? 0) +
+        ((!o && !reduced && hovered.has(pack.setId) ? 1 : 0) - (this.lift.get(pack) ?? 0)) * k
       this.lift.set(pack, up)
       const g = pack.group
       g.position.set(
@@ -200,7 +213,11 @@ export class PackAnimator {
 
     if (o.phase === 'open') {
       // Waiting for the set to load: a gentle sway, unless motion is reduced
-      g.rotation.set(0, o.reduced ? 0 : Math.sin(elapsed * 2.2) * 0.05, o.reduced ? 0 : Math.sin(elapsed * 1.7) * 0.02)
+      g.rotation.set(
+        0,
+        o.reduced ? 0 : Math.sin(elapsed * 2.2) * 0.05,
+        o.reduced ? 0 : Math.sin(elapsed * 1.7) * 0.02,
+      )
       return
     }
 

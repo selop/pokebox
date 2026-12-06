@@ -82,7 +82,11 @@ describe('PackAnimator', () => {
 
     run(animator, 0, OPEN_TIMES.lift + OPEN_TIMES.shake)
     expect(opened).not.toHaveBeenCalled()
-    run(animator, OPEN_TIMES.lift + OPEN_TIMES.shake, OPEN_TIMES.lift + OPEN_TIMES.shake + OPEN_TIMES.tear + 0.05)
+    run(
+      animator,
+      OPEN_TIMES.lift + OPEN_TIMES.shake,
+      OPEN_TIMES.lift + OPEN_TIMES.shake + OPEN_TIMES.tear + 0.05,
+    )
     expect(opened).toHaveBeenCalledOnce()
     expect(parts.packs[2]!.strip.visible).toBe(false)
     expect(animator.mouth()).not.toBeNull()

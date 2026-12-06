@@ -1056,7 +1056,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   function syncPicker(time: number, dt: number) {
     if (!scene || !camera) return
     const wanted = store.showBoosterModal
-    if (wanted && !packs && !packAnimator.isOpening) {
+    // Not mid-opening: a resize then rebuilds the scene and the cards deal straight away
+    if (wanted && !packs && !packAnimator.isOpening && store.packOpeningPhase === 'idle') {
       packs = buildPackRow(
         scene,
         store.dimensions,
@@ -1091,6 +1092,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       dt,
       new Set(focus && !store.packPickerSingle ? [focus] : []),
       Math.max(0, focus ? ids.indexOf(focus) : 0),
+      prefersReducedMotion.value,
     )
     tickPackLights(live, store.isDimmed, dt)
     if (!packs) return
@@ -1111,6 +1113,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     const tag = (e.target as HTMLElement).tagName
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
     if (store.sceneMode !== 'cards' || e.metaKey || e.ctrlKey || e.altKey) return
+    // The cards are hidden behind the set picker, which has its own keys
+    if (store.showBoosterModal) return
     const mode = store.cardDisplayMode
     switch (e.key) {
       case 'ArrowRight':

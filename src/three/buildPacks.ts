@@ -1,4 +1,13 @@
-import { CanvasTexture, Color, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Vector2, Vector3 } from 'three'
+import {
+  CanvasTexture,
+  Color,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  PlaneGeometry,
+  Vector2,
+  Vector3,
+} from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import type { BufferGeometry, Camera, Material, Scene, Texture } from 'three'
 import type { DerivedDimensions } from '@/types'
@@ -20,7 +29,7 @@ import { roomFor } from '@/data/rooms'
  * the art the way the binder's sleeves once did.
  *
  * They are pictures only: the picker's HTML buttons lie over them (see
- * BoosterPackModal and useThreeScene.syncPacks), like the in-box controls.
+ * BoosterPackModal and useThreeScene.syncPicker), like the in-box controls.
  */
 export const PACK_STYLE = {
   /** Width over height of the pack artwork. */
@@ -238,8 +247,12 @@ function packBack(setId: string, art: Texture): CanvasTexture | null {
     ctx.fillText('10 CARDS', w / 2, h * 0.68)
     tex.needsUpdate = true
   }
-  // TextureLoader fills the image in once it has loaded
-  const wait = () => (art.image ? draw() : requestAnimationFrame(wait))
+  // TextureLoader fills the image in once it has loaded; give up after a few seconds (it failed)
+  let frames = 0
+  const wait = () => {
+    if (art.image) draw()
+    else if (++frames < 600) requestAnimationFrame(wait)
+  }
   wait()
   return tex
 }
@@ -276,7 +289,8 @@ export function packLayout(dims: DerivedDimensions, count: number, single: boole
   const bandBottom = dims.screenH * (frame.bottom - 0.5)
   const byHeight = ((bandTop - bandBottom) * s.fitHeight) / seen
   const across = single ? 1 : count * s.step.desktop
-  const byWidth = (dims.screenW * s.fitWidth[single ? 'phone' : 'desktop']) / seen / across / s.aspect
+  const byWidth =
+    (dims.screenW * s.fitWidth[single ? 'phone' : 'desktop']) / seen / across / s.aspect
   // Never taller than the box minus the riser, nor so deep the arc leaves the box
   const h = Math.min(byHeight, byWidth, dims.screenH * 0.6)
   const w = h * s.aspect
@@ -322,7 +336,10 @@ function faces(parts: PackParts, geometry: PlaneGeometry, front: Material, back:
 }
 
 /** A pack for the set: front with its art, back drawn in its colours, the strip above the tear line apart. */
-function buildPack(parts: PackParts, setId: string): Omit<PackMesh, 'rest' | 'restTurn' | 'restTilt' | 'restRoll'> | null {
+function buildPack(
+  parts: PackParts,
+  setId: string,
+): Omit<PackMesh, 'rest' | 'restTurn' | 'restTilt' | 'restRoll'> | null {
   const art = packTexture(setId)
   if (!art) return null
   const { w, h } = parts
@@ -404,15 +421,12 @@ export function buildPackRow(
     const t = options.single || n < 2 ? 0 : i / (n - 1) - 0.5
     const x = options.single ? i * layout.step : t * layout.step * (n - 1)
     const forward =
-      (s.arc.forward * 4 * t * t + (setId === options.currentSetId ? s.current : 0)) * layout.flatten
+      (s.arc.forward * 4 * t * t + (setId === options.currentSetId ? s.current : 0)) *
+      layout.flatten
     const jitter = Math.sin(i * 12.9898) * 0.5
     const pack: PackMesh = {
       ...made,
-      rest: new Vector3(
-        x,
-        layout.riserTop + (layout.h / 2) * Math.cos(s.lean),
-        layout.z + forward,
-      ),
+      rest: new Vector3(x, layout.riserTop + (layout.h / 2) * Math.cos(s.lean), layout.z + forward),
       restTurn: -t * s.arc.turn + (options.single ? 0 : jitter * 0.12),
       restTilt: -s.lean - jitter * 0.04,
       restRoll: options.single ? 0 : jitter * 0.03,

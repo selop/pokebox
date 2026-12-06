@@ -7,7 +7,7 @@ import { PACK_IMAGES } from '@/data/packImages'
 /**
  * The set picker's interface. The packs themselves stand in the box
  * (buildPacks, PackAnimator); this is a transparent dialog over them with a
- * real button on each pack, which useThreeScene.syncPacks moves over its pack
+ * real button on each pack, which useThreeScene.syncPicker moves over its pack
  * every frame (`--x`, `--y`, `--w`, `--h`), so pointer, keyboard and screen
  * reader all work as they would on plain HTML. A bar along the bottom says
  * what to do and holds Close (and, on a phone, previous and next).
@@ -80,7 +80,9 @@ watch(
 /** Mouse hover and keyboard focus both lift a pack; leaving keeps the last one on a phone. */
 function hover(setId: string | null) {
   if (opening.value || (setId === null && store.packPickerSingle)) return
-  store.packPickerFocus = setId
+  // Leaving a pack with the mouse goes back to the one with keyboard focus
+  const focused = (document.activeElement as HTMLElement | null)?.dataset.pack ?? null
+  store.packPickerFocus = setId ?? focused
 }
 
 // A horizontal swipe brings the next pack to the middle on a phone
@@ -99,7 +101,9 @@ const hint = computed(() => {
   if (store.packOpeningPhase === 'waiting-load') return 'Loading cards…'
   if (opening.value) return 'Opening…'
   if (store.isMobile) return 'Swipe to browse · Tap the pack to open it'
-  return store.packPickerSingle ? '← → to browse · Enter opens' : 'Choose a pack to open · ← → and Enter · Esc closes'
+  return store.packPickerSingle
+    ? '← → to browse · Enter opens'
+    : 'Choose a pack to open · ← → and Enter · Esc closes'
 })
 </script>
 
@@ -124,7 +128,9 @@ const hint = computed(() => {
       :data-pack="set.id"
       :disabled="opening"
       :aria-pressed="set.id === store.currentSetId"
-      :aria-label="set.id === store.currentSetId ? `Open ${set.label} again, showing now` : `Open ${set.label}`"
+      :aria-label="
+        set.id === store.currentSetId ? `Open ${set.label} again, showing now` : `Open ${set.label}`
+      "
       @click="choose(set.id)"
       @mouseenter="hover(set.id)"
       @mouseleave="hover(null)"
@@ -137,15 +143,33 @@ const hint = computed(() => {
     </button>
 
     <div class="picker-bar">
-      <button v-if="store.packPickerSingle" class="bar-btn" aria-label="Previous pack" :disabled="opening" @click="step(-1)">
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6" /></svg>
+      <button
+        v-if="store.packPickerSingle"
+        class="bar-btn"
+        aria-label="Previous pack"
+        :disabled="opening"
+        @click="step(-1)"
+      >
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+          <path d="M15 6l-6 6 6 6" />
+        </svg>
       </button>
       <p class="picker-hint" role="status">{{ hint }}</p>
-      <button v-if="store.packPickerSingle" class="bar-btn" aria-label="Next pack" :disabled="opening" @click="step(1)">
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6" /></svg>
+      <button
+        v-if="store.packPickerSingle"
+        class="bar-btn"
+        aria-label="Next pack"
+        :disabled="opening"
+        @click="step(1)"
+      >
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
       </button>
       <button class="bar-btn close-btn" :disabled="opening" @click="close">
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
         <span>Close</span>
       </button>
     </div>
@@ -161,7 +185,7 @@ const hint = computed(() => {
   touch-action: pan-y;
 }
 
-/* Lies over its pack in the box; syncPacks writes where */
+/* Lies over its pack in the box; syncPicker writes where */
 .pack {
   position: absolute;
   left: calc(var(--x, -999px) - var(--w, 44px) / 2);

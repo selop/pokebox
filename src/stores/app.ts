@@ -415,7 +415,7 @@ export const useAppStore = defineStore('app', () => {
     sceneSeed.value = Date.now()
 
     // Start set loading in parallel (skip network if same set)
-    // switchSetInternal manages setLoading ref — packCssAnimDone checks it
+    // switchSetInternal manages setLoading ref — packOpened checks it
     if (setId !== currentSetId.value || CARD_CATALOG.value.length === 0) {
       switchSetInternal(setId)
     }
@@ -473,6 +473,8 @@ export const useAppStore = defineStore('app', () => {
     // A pack being opened finishes first
     if (packOpeningPhase.value !== 'idle') return
     showBoosterModal.value = !showBoosterModal.value
+    // The picker fills the window; Tune would cover its bar
+    if (showBoosterModal.value) tunePage.value = null
     packPickerFocus.value = showBoosterModal.value ? currentSetId.value : null
   }
 
