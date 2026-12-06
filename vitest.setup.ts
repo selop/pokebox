@@ -3,6 +3,20 @@
  * Runs before all tests to set up the test environment
  */
 
+// Node 25+ ships its own global localStorage/sessionStorage (undefined unless
+// --localstorage-file is passed). Vitest's jsdom environment doesn't copy window
+// keys the global already has, so it would leave Node's in place: use jsdom's.
+const dom = (globalThis as { jsdom?: { window: Window } }).jsdom
+if (dom) {
+  for (const key of ['localStorage', 'sessionStorage'] as const) {
+    Object.defineProperty(globalThis, key, {
+      value: dom.window[key],
+      configurable: true,
+      writable: true,
+    })
+  }
+}
+
 // Mock WebGL context for headless testing
 // This is needed because Three.js shaders require a WebGL context
 if (typeof HTMLCanvasElement !== 'undefined') {
