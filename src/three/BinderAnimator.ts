@@ -8,6 +8,7 @@ import { CARD_ASPECT } from '@/three/buildCard'
 import {
   BINDER_STYLE,
   fillPage,
+  retexturePage,
   type BinderParts,
 } from '@/three/BinderLayoutBuilder'
 import { paint } from '@/three/buildBox'
@@ -134,10 +135,18 @@ export class BinderAnimator {
     this.store.inspectedCardId = null
   }
 
-  /** Fill the pages with the current view's cards (thumbnails that arrived since show up too). */
+  /**
+   * Fill the pages with the current view's cards (thumbnails that arrived
+   * since show up too). Mid turn the pages and the leaf keep their cards and
+   * only pick up thumbnails that arrived; the turn's end fills the view.
+   */
   refresh(): void {
     const parts = this.parts
-    if (!parts || this.turnState) return
+    if (!parts) return
+    if (this.turnState) {
+      for (const page of [...parts.pages, parts.leaf, parts.leaf.back]) retexturePage(page, this.thumb)
+      return
+    }
     const ids = this.ids
     const start = this.start
     parts.pages.forEach((page, i) => fillPage(page, pageIds(ids, start + i), this.thumb))
