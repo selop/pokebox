@@ -39,6 +39,7 @@ import { roomFor } from '@/data/rooms'
 import { populateFurniture } from '@/three/buildFurniture'
 import { buildProps, dressProps, packTexture } from '@/three/buildProps'
 import { buildDepthShade, buildDust, tickDust } from '@/three/buildAir'
+import { buildPackRow, disposePacks, tickPacks, type PackParts } from '@/three/buildPacks'
 import {
   buildControls,
   disposeControls,
@@ -62,7 +63,7 @@ import {
   restyleBinder,
   type BinderParts,
 } from '@/three/BinderLayoutBuilder'
-import { CARD_CATALOG } from '@/data/cardCatalog'
+import { CARD_CATALOG, SET_REGISTRY } from '@/data/cardCatalog'
 import { pageOf, preloadIds, viewIds, viewStart } from '@/data/binderPages'
 import { updateShaderUniforms } from '@/three/ShaderUniformUpdater'
 import { useCardLoader } from './useCardLoader'
@@ -108,6 +109,9 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   let interiorTextures: InteriorTextures | null = null
   let dust: Points | null = null
   let controls: SceneControls | null = null
+  // Spike: ?packspike stands the set's pack alone in the box instead of the cards
+  const packSpike = typeof location !== 'undefined' && new URLSearchParams(location.search).has('packspike')
+  let packs: PackParts | null = null
   const mouseTilt = useMouseTilt()
   const gyroscope = useGyroscope()
   const pointerParallax = usePointerParallax()
@@ -589,7 +593,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     if (controls) disposeControls(controls)
     controls = null
     if (store.sceneMode === 'cards') {
-      if (renderMode === 'solid') {
+      if (renderMode === 'solid' && !packSpike) {
         if (!store.isMobile) controls = buildControls(scene, dims)
         buildProps(
           scene,
@@ -597,6 +601,15 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
           packTexture(store.currentSetId),
           cardLoader?.getCardBackTexture() ?? null,
         )
+      }
+      if (packs) disposePacks(scene, packs)
+      packs = null
+      if (packSpike) {
+        packs = buildPackRow(scene, dims, SET_REGISTRY.map((d) => d.id))
+        if (new URLSearchParams(location.search).get('packspike') === 'back')
+          for (const p of packs.packs) p.group.rotation.y += Math.PI
+        perfTracker.markRebuildEnd()
+        return
       }
       const origin = pendingIntroOrigin
       pendingIntroOrigin = null
@@ -610,7 +623,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
 
   /** Remove only card meshes and rebuild them, preserving lights/box/furniture. */
   function rebuildCardsOnly() {
-    if (!scene || store.sceneMode !== 'cards') return
+    if (!scene || store.sceneMode !== 'cards' || packSpike) return
     // The binder stays built; its pockets are re-textured in place
     if (store.cardDisplayMode === 'binder') {
       syncBinder()
@@ -921,6 +934,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       spotlight.angle = (store.config.lights.spotlightAngle * Math.PI) / 180
       spotlight.penumbra = store.config.lights.spotlightPenumbra
     }
+
+    if (packs) tickPacks(packs, store.isDimmed, dt)
 
     // Dust is pure ambient motion, so reduced motion turns it off too
     if (dust && spotlight) {
