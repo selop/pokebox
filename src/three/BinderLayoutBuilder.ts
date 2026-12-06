@@ -103,8 +103,15 @@ export const BINDER_STYLE = {
   glow: { board: 0.3 },
   /** The cover's glow, lit and dimmed: by candlelight its outline still shows round the pages. */
   coverGlow: { lit: 0.3, dimmed: 0.1 },
+  /**
+   * How much of the room's light the pocket cards take. The binder stands near
+   * the lamps, and a full-white card under them clips (the art washes out), so
+   * the cards are a little grey: lit, they come out near their print's colours,
+   * like the single card's shader, which shows the print as it is.
+   */
+  cardAlbedo: 0.68,
   /** The pocket cards' own glow, lit and dimmed: they stay readable by candlelight, like the fan's cards. */
-  cardGlow: { lit: 0.5, dimmed: 0.34, dimmedTint: 0xffc890 },
+  cardGlow: { lit: 0.14, dimmed: 0.34, dimmedTint: 0xffc890 },
   /** Reflection strength of the sleeve gloss and the rings, lit (dimming keeps a share of it). */
   shine: { sleeve: 2.2, ring: 1.6, dimmed: 0.25 },
   /** The gloss layer's strength, which also scales the lamps' highlights on it. */
@@ -356,7 +363,7 @@ function hazeMap(): CanvasTexture | null {
   const { w, h, cw, ch, g, pockets } = pageGrid(256)
   const { canvas, ctx } = canvas2d(w, h)
   if (!ctx) return (cached.haze = null)
-  ctx.fillStyle = 'rgba(255,255,255,0.05)'
+  ctx.fillStyle = 'rgba(255,255,255,0.02)'
   ctx.fillRect(0, 0, w, h)
   // Welds: the frosted strips between pockets, with a crisp line down the middle
   ctx.fillStyle = 'rgba(255,255,255,0.16)'
@@ -735,7 +742,7 @@ export function buildBinder(
     roughness: 0.35,
     depthWrite: false,
   })
-  glowing(hazeMat, 0.15)
+  glowing(hazeMat, 0.08)
   const glossMat = new MeshStandardMaterial({
     color: 0x000000,
     roughness: 0.14,
@@ -768,7 +775,7 @@ export function buildBinder(
     const pockets: BinderPage['pockets'] = []
     for (let i = 0; i < POCKETS_PER_PAGE; i++) {
       const material = new MeshStandardMaterial({
-        color: paint(s.colors.emptyPocket),
+        color: paint(s.colors.emptyPocket).multiplyScalar(s.cardAlbedo),
         emissive: paint(0xffffff),
         emissiveIntensity: s.cardGlow.lit,
         roughness: 0.6,
@@ -970,7 +977,7 @@ export function fillPage(
     const m = pocket.material
     if (m.map !== map) {
       m.map = m.emissiveMap = map
-      m.color.copy(paint(map ? 0xffffff : BINDER_STYLE.colors.emptyPocket))
+      m.color.copy(paint(map ? 0xffffff : BINDER_STYLE.colors.emptyPocket)).multiplyScalar(BINDER_STYLE.cardAlbedo)
       m.needsUpdate = true
     }
   }
