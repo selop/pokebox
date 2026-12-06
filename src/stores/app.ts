@@ -149,7 +149,10 @@ export const useAppStore = defineStore('app', () => {
   const isTrackingStarting = ref(false)
   /** Why the last attempt to start head tracking or motion failed, if it did. */
   const trackingError = ref<TrackingError | null>(null)
+  /** The set picker: every set's pack standing in the box (BoosterPackModal holds its buttons). */
   const showBoosterModal = ref(false)
+  /** The picker's pack under the pointer or keyboard focus, which lifts; on a phone, the one in the middle. */
+  const packPickerFocus = ref<string | null>(null)
 
   // --- Toast notifications ---
   let toastIdCounter = 0
@@ -166,7 +169,12 @@ export const useAppStore = defineStore('app', () => {
   }
 
   // --- Pack opening animation state ---
-  const packOpeningPhase = ref<'idle' | 'css-anim' | 'waiting-load' | 'cascade'>('idle')
+  /**
+   * Opening a pack: `opening` while the chosen pack comes forward and tears
+   * open in the box (PackAnimator), `waiting-load` while the open pack waits
+   * for its set, `cascade` while the cards are dealt out of it.
+   */
+  const packOpeningPhase = ref<'idle' | 'opening' | 'waiting-load' | 'cascade'>('idle')
 
   // --- Viewport dimensions (updated on resize) ---
   const viewportWidth = ref(window.innerWidth)
@@ -203,8 +211,14 @@ export const useAppStore = defineStore('app', () => {
       renderMode.value === 'solid' &&
       cardDisplayMode.value === 'single' &&
       tunePage.value === null &&
+      !showBoosterModal.value &&
       viewportWidth.value > 768 &&
       viewportWidth.value / viewportHeight.value >= 13 / 10,
+  )
+
+  /** The set picker shows one pack at a time, swiped, on a phone or in a narrow or portrait window. */
+  const packPickerSingle = computed(
+    () => isMobile || viewportWidth.value <= 768 || viewportWidth.value < viewportHeight.value,
   )
 
   // --- Stack card IDs (5 random cards from catalog, seeded by sceneSeed) ---
@@ -389,10 +403,11 @@ export const useAppStore = defineStore('app', () => {
     await switchSetInternal(setId)
   }
 
-  /** Start the booster pack opening animation and load the set in parallel. */
+  /** Open the set's pack in the picker and load the set meanwhile. */
   function openPack(setId: string) {
     if (packOpeningPhase.value !== 'idle') return
-    packOpeningPhase.value = 'css-anim'
+    packOpeningPhase.value = 'opening'
+    packPickerFocus.value = setId
     isSlideshowActive.value = false
 
     // Stack mode on mobile, fan mode on desktop; refresh seed for new random cards
@@ -400,15 +415,15 @@ export const useAppStore = defineStore('app', () => {
     sceneSeed.value = Date.now()
 
     // Start set loading in parallel (skip network if same set)
-    // switchSetInternal manages setLoading ref — packCssAnimDone checks it
+    // switchSetInternal manages setLoading ref — packOpened checks it
     if (setId !== currentSetId.value || CARD_CATALOG.value.length === 0) {
       switchSetInternal(setId)
     }
   }
 
-  /** Called by modal when CSS animation phases (focus/shake/burst) finish. */
-  function packCssAnimDone() {
-    if (packOpeningPhase.value !== 'css-anim') return
+  /** The pack is open (PackAnimator): deal the cards, or wait for the set. */
+  function packOpened() {
+    if (packOpeningPhase.value !== 'opening') return
     if (!setLoading.value) {
       // Load already finished — go straight to cascade
       packOpeningPhase.value = 'cascade'
@@ -455,7 +470,12 @@ export const useAppStore = defineStore('app', () => {
   }
 
   function toggleBoosterModal() {
+    // A pack being opened finishes first
+    if (packOpeningPhase.value !== 'idle') return
     showBoosterModal.value = !showBoosterModal.value
+    // The picker fills the window; Tune would cover its bar
+    if (showBoosterModal.value) tunePage.value = null
+    packPickerFocus.value = showBoosterModal.value ? currentSetId.value : null
   }
 
   function setSceneMode(mode: SceneMode) {
@@ -660,6 +680,7 @@ export const useAppStore = defineStore('app', () => {
     isTrackingStarting,
     trackingError,
     showBoosterModal,
+    packPickerFocus,
     toasts,
     addToast,
     removeToast,
@@ -669,6 +690,7 @@ export const useAppStore = defineStore('app', () => {
     dimensions,
     singleCardSize,
     sceneControls,
+    packPickerSingle,
     displayCardIds,
     rebuildCounter,
     triggerRebuild,
@@ -680,7 +702,7 @@ export const useAppStore = defineStore('app', () => {
     goToCard,
     switchSet,
     openPack,
-    packCssAnimDone,
+    packOpened,
     randomizeSeed,
     toggleRenderMode,
     toggleTune,

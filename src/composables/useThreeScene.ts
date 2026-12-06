@@ -39,6 +39,8 @@ import { roomFor } from '@/data/rooms'
 import { populateFurniture } from '@/three/buildFurniture'
 import { buildProps, dressProps, packTexture } from '@/three/buildProps'
 import { buildDepthShade, buildDust, tickDust } from '@/three/buildAir'
+import { buildPackRow, disposePacks, packScreenRect, tickPackLights, type PackParts } from '@/three/buildPacks'
+import { PackAnimator } from '@/three/PackAnimator'
 import {
   buildControls,
   disposeControls,
@@ -62,7 +64,7 @@ import {
   restyleBinder,
   type BinderParts,
 } from '@/three/BinderLayoutBuilder'
-import { CARD_CATALOG } from '@/data/cardCatalog'
+import { CARD_CATALOG, SET_REGISTRY } from '@/data/cardCatalog'
 import { pageOf, preloadIds, viewIds, viewStart } from '@/data/binderPages'
 import { updateShaderUniforms } from '@/three/ShaderUniformUpdater'
 import { useCardLoader } from './useCardLoader'
@@ -108,6 +110,18 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   let interiorTextures: InteriorTextures | null = null
   let dust: Points | null = null
   let controls: SceneControls | null = null
+  // The set picker's packs, and the opened one dropping away while its cards are dealt
+  let packs: PackParts | null = null
+  let spentPacks: PackParts | null = null
+  /** The cards stay hidden from opening a pack until the new hand is dealt. */
+  let hideCards = false
+  const packAnimator = new PackAnimator(
+    () => store.packOpened(),
+    (parts) => {
+      if (scene) disposePacks(scene, parts)
+      if (spentPacks === parts) spentPacks = null
+    },
+  )
   const mouseTilt = useMouseTilt()
   const gyroscope = useGyroscope()
   const pointerParallax = usePointerParallax()
@@ -550,6 +564,12 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     if (binder) disposeBinder(scene, binder)
     // Pocket thumbnails are only kept while the binder shows
     if (store.cardDisplayMode !== 'binder') void cardLoader?.loadThumbs([])
+    // The picker is built again by the next frame's syncPicker; a pack mid-opening skips ahead
+    for (const parts of [packs, spentPacks]) if (parts) disposePacks(scene, parts)
+    const wasOpening = packAnimator.isOpening && store.packOpeningPhase === 'opening'
+    packs = spentPacks = null
+    packAnimator.detach()
+    if (wasOpening) store.packOpened()
     while (scene.children.length) scene.remove(scene.children[0]!)
     cardMeshes.value = []
     fanAnimator.reset()
@@ -601,6 +621,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       const origin = pendingIntroOrigin
       pendingIntroOrigin = null
       cardMeshes.value = cardSceneBuilder.build(scene!, cardAngle, origin)
+      hideCards = store.packOpeningPhase === 'opening' || store.packOpeningPhase === 'waiting-load'
       syncBinder()
       if (held && store.cardDisplayMode === 'binder') binderAnimator.inspect(held, true)
     }
@@ -642,6 +663,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     const origin = pendingIntroOrigin
     pendingIntroOrigin = null
     cardMeshes.value = cardSceneBuilder.build(scene, cardAngle, origin)
+    hideCards = false
     cardNavigator.onSceneRebuilt()
   }
 
@@ -758,6 +780,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     }
 
     syncControls()
+    syncPicker(time, dt)
 
     // ── Fan-zoom DOF: detect zoom state changes and ramp DOF in/out ──
     // (the binder's held card does the same)
@@ -1025,11 +1048,73 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     fitPlinth(controls, dims, dockRect, viewport)
   }
 
+  /**
+   * The set picker: build its packs when it opens and take them down when it
+   * closes, hide the cards and the binder behind it, animate the packs and move
+   * the picker's HTML buttons over them (BoosterPackModal).
+   */
+  function syncPicker(time: number, dt: number) {
+    if (!scene || !camera) return
+    const wanted = store.showBoosterModal
+    // Not mid-opening: a resize then rebuilds the scene and the cards deal straight away
+    if (wanted && !packs && !packAnimator.isOpening && store.packOpeningPhase === 'idle') {
+      packs = buildPackRow(
+        scene,
+        store.dimensions,
+        SET_REGISTRY.map((d) => d.id),
+        {
+          single: store.packPickerSingle,
+          plain: store.renderMode === 'xray',
+          currentSetId: store.currentSetId,
+        },
+      )
+      packAnimator.attach(packs)
+    } else if (!wanted && packs && !packAnimator.isOpening) {
+      disposePacks(scene, packs)
+      packAnimator.detach()
+      packs = null
+    }
+
+    const covered = wanted || hideCards
+    for (const mesh of cardMeshes.value) mesh.visible = !covered
+    const binder = binderParts()
+    if (binder) binder.root.visible = !covered
+    // The set's pack leaning in the corner would stand behind the picker's first pack
+    const prop = (scene.userData.props as { pack?: Mesh } | undefined)?.pack
+    if (prop) prop.visible = !wanted && !!prop.material && !!(prop.material as MeshStandardMaterial).map
+
+    const live = packs ?? spentPacks
+    if (!live) return
+    const ids = live.packs.map((p) => p.setId)
+    const focus = store.packPickerFocus
+    packAnimator.tick(
+      time,
+      dt,
+      new Set(focus && !store.packPickerSingle ? [focus] : []),
+      Math.max(0, focus ? ids.indexOf(focus) : 0),
+      prefersReducedMotion.value,
+    )
+    tickPackLights(live, store.isDimmed, dt)
+    if (!packs) return
+    const viewport = { width: window.innerWidth, height: window.innerHeight }
+    for (const pack of packs.packs) {
+      const el = document.querySelector<HTMLElement>(`[data-pack="${pack.setId}"]`)
+      if (!el) continue
+      const r = packScreenRect(packs, pack, camera, viewport)
+      el.style.setProperty('--x', `${r.left + r.width / 2}px`)
+      el.style.setProperty('--y', `${r.top + r.height / 2}px`)
+      el.style.setProperty('--w', `${r.width}px`)
+      el.style.setProperty('--h', `${r.height}px`)
+    }
+  }
+
   function onKeydown(e: KeyboardEvent) {
     // Leave typing and focused controls alone (Space and Enter press buttons)
     const tag = (e.target as HTMLElement).tagName
     if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return
     if (store.sceneMode !== 'cards' || e.metaKey || e.ctrlKey || e.altKey) return
+    // The cards are hidden behind the set picker, which has its own keys
+    if (store.showBoosterModal) return
     const mode = store.cardDisplayMode
     switch (e.key) {
       case 'ArrowRight':
@@ -1103,7 +1188,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     () => {
       // During pack opening, the cascade phase handles the rebuild with intro origin
       const phase = store.packOpeningPhase
-      if (phase === 'css-anim' || phase === 'waiting-load') return
+      if (phase === 'opening' || phase === 'waiting-load') return
       rebuildScene()
     },
   )
@@ -1147,7 +1232,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       if (!cardLoader || ids.length === 0) return
       // During pack opening, the cascade phase handles the rebuild with intro origin
       const phase = store.packOpeningPhase
-      if (phase === 'css-anim' || phase === 'waiting-load') return
+      if (phase === 'opening' || phase === 'waiting-load') return
       // The binder re-textures its pockets in place, no rebuild per page
       if (store.cardDisplayMode === 'binder') {
         syncBinder()
@@ -1166,13 +1251,29 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   watch(
     () => store.packOpeningPhase,
     (phase) => {
+      if (phase === 'opening') {
+        // The chosen pack comes forward and tears open; the old cards go meanwhile
+        hideCards = true
+        const setId = store.packPickerFocus
+        if (!setId || !packAnimator.choose(setId, performance.now() * 0.001, prefersReducedMotion.value)) {
+          store.packOpened()
+        }
+      }
       if (phase === 'cascade') {
-        // Compute screen center in scene coordinates as the intro origin
+        // The cards come out of the opened pack's mouth (or the middle of the screen without one)
         const dims = store.dimensions
-        const centerX = (store.cardTransform.x / 100) * dims.screenW
-        const centerY = (store.cardTransform.y / 100) * dims.screenH
-        const centerZ = -(store.cardTransform.z / 100) * dims.boxD
-        pendingIntroOrigin = { x: centerX, y: centerY, z: centerZ }
+        const mouth = packAnimator.mouth()
+        pendingIntroOrigin = mouth
+          ? { x: mouth.x, y: mouth.y, z: mouth.z }
+          : {
+              x: (store.cardTransform.x / 100) * dims.screenW,
+              y: (store.cardTransform.y / 100) * dims.screenH,
+              z: -(store.cardTransform.z / 100) * dims.boxD,
+            }
+        // The rest of the picker goes and the spent pack drops away
+        spentPacks = packAnimator.spend(performance.now() * 0.001)
+        if (!spentPacks && packs && scene) disposePacks(scene, packs)
+        packs = null
 
         // If textures are already loaded, trigger rebuild immediately
         if (cardLoader && store.displayCardIds.length > 0) {

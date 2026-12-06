@@ -1,446 +1,337 @@
 <script setup lang="ts">
-import { nextTick, ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
 import { SET_REGISTRY } from '@/data/cardCatalog'
-import { PACK_IMAGES as packImages } from '@/data/packImages'
+import { PACK_IMAGES } from '@/data/packImages'
+
+/**
+ * The set picker's interface. The packs themselves stand in the box
+ * (buildPacks, PackAnimator); this is a transparent dialog over them with a
+ * real button on each pack, which useThreeScene.syncPicker moves over its pack
+ * every frame (`--x`, `--y`, `--w`, `--h`), so pointer, keyboard and screen
+ * reader all work as they would on plain HTML. A bar along the bottom says
+ * what to do and holds Close (and, on a phone, previous and next).
+ */
 
 const store = useAppStore()
+const sets = SET_REGISTRY.filter((s) => PACK_IMAGES[s.id])
 
-// --- Pack opening animation state ---
-const animatingPackId = ref<string | null>(null)
-const packPhase = ref<'idle' | 'focus' | 'shake' | 'burst'>('idle')
+const opening = computed(() => store.packOpeningPhase !== 'idle')
+const focusIndex = computed(() =>
+  Math.max(
+    0,
+    sets.findIndex((s) => s.id === store.packPickerFocus),
+  ),
+)
 
-function delay(ms: number) {
-  return new Promise<void>((resolve) => setTimeout(resolve, ms))
+const dialogRef = ref<HTMLElement | null>(null)
+
+function packButton(i: number) {
+  return dialogRef.value?.querySelector<HTMLButtonElement>(`[data-pack="${sets[i]?.id}"]`) ?? null
+}
+
+/** Move to the neighbouring pack (wrapping), and focus it when focus is on a pack. */
+function step(dir: number) {
+  if (opening.value) return
+  const i = (focusIndex.value + dir + sets.length) % sets.length
+  store.packPickerFocus = sets[i]!.id
+  packButton(i)?.focus()
+}
+
+function close() {
+  if (opening.value) return
+  store.toggleBoosterModal()
+}
+
+function choose(setId: string) {
+  if (opening.value) return
+  store.openPack(setId)
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && store.showBoosterModal) {
-    // The modal is on top: it takes Esc before the prompt card or the scene see it
-    e.stopImmediatePropagation()
-    close()
+  if (!store.showBoosterModal) return
+  const keys: Record<string, () => void> = {
+    Escape: close,
+    ArrowLeft: () => step(-1),
+    ArrowRight: () => step(1),
   }
+  const run = keys[e.key]
+  if (!run) return
+  // The picker is on top: it takes these keys before the scene or the prompt card see them
+  e.stopImmediatePropagation()
+  e.preventDefault()
+  run()
 }
 
 // Capture phase, so this runs ahead of the other window-level key handlers
 onMounted(() => window.addEventListener('keydown', onKeydown, true))
 onUnmounted(() => window.removeEventListener('keydown', onKeydown, true))
 
-// Move keyboard focus into the dialog when it opens
-const backdropRef = ref<HTMLElement | null>(null)
+// Focus the current set's pack when the picker opens, and the set button again when it closes
 watch(
   () => store.showBoosterModal,
   async (open) => {
-    if (!open) return
     await nextTick()
-    backdropRef.value?.focus()
+    if (open) packButton(focusIndex.value)?.focus({ preventScroll: true })
+    else document.querySelector<HTMLElement>('.set-btn')?.focus({ preventScroll: true })
   },
 )
 
-function close() {
-  // Block closing during animation
-  if (packPhase.value !== 'idle') return
-  store.showBoosterModal = false
+/** Mouse hover and keyboard focus both lift a pack; leaving keeps the last one on a phone. */
+function hover(setId: string | null) {
+  if (opening.value || (setId === null && store.packPickerSingle)) return
+  // Leaving a pack with the mouse goes back to the one with keyboard focus
+  const focused = (document.activeElement as HTMLElement | null)?.dataset.pack ?? null
+  store.packPickerFocus = setId ?? focused
 }
 
-async function selectSet(setId: string, event: MouseEvent) {
-  // Guard against double-click, clicking during animation, or re-selecting current set
-  if (packPhase.value !== 'idle') return
-  if (setId === store.currentSetId) return
-
-  animatingPackId.value = setId
-
-  // Compute translation from the clicked pack's current position to viewport center.
-  // This keeps the element in flow and uses transform to slide it smoothly.
-  const btn = (event.currentTarget as HTMLElement)
-  const rect = btn.getBoundingClientRect()
-  const elCenterX = rect.left + rect.width / 2
-  const elCenterY = rect.top + rect.height / 2
-  const vpCenterX = window.innerWidth / 2
-  const vpCenterY = window.innerHeight / 2
-  const dx = vpCenterX - elCenterX
-  const dy = vpCenterY - elCenterY
-  btn.style.setProperty('--focus-tx', `${dx}px`)
-  btn.style.setProperty('--focus-ty', `${dy}px`)
-
-  // Start parallel set loading
-  store.openPack(setId)
-
-  // Phase 1: Focus (0.5s) — selected pack slides to center, others fade
-  packPhase.value = 'focus'
-  await delay(500)
-
-  // Phase 2: Shake (0.3s) — pack wobbles with glow
-  packPhase.value = 'shake'
-  await delay(300)
-
-  // Phase 3: Burst (0.4s) — pack explodes, flash overlay
-  packPhase.value = 'burst'
-  await delay(400)
-
-  // Signal CSS animation done — store decides cascade vs waiting-load
-  store.packCssAnimDone()
-
-  // Reset local animation state and clean up inline custom properties
-  packPhase.value = 'idle'
-  animatingPackId.value = null
-  btn.style.removeProperty('--focus-tx')
-  btn.style.removeProperty('--focus-ty')
+// A horizontal swipe brings the next pack to the middle on a phone
+let swipeX: number | null = null
+function onPointerDown(e: PointerEvent) {
+  if (e.pointerType === 'touch') swipeX = e.clientX
 }
+function onPointerUp(e: PointerEvent) {
+  if (swipeX === null) return
+  const dx = e.clientX - swipeX
+  swipeX = null
+  if (Math.abs(dx) > 50) step(dx < 0 ? 1 : -1)
+}
+
+const hint = computed(() => {
+  if (store.packOpeningPhase === 'waiting-load') return 'Loading cards…'
+  if (opening.value) return 'Opening…'
+  if (store.isMobile) return 'Swipe to browse · Tap the pack to open it'
+  return store.packPickerSingle
+    ? '← → to browse · Enter opens'
+    : 'Choose a pack to open · ← → and Enter · Esc closes'
+})
 </script>
 
 <template>
-  <Transition name="booster-modal">
-    <div
-      v-if="store.showBoosterModal"
-      ref="backdropRef"
-      class="booster-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Choose a set"
-      tabindex="-1"
-      @click.self="close"
+  <div
+    v-if="store.showBoosterModal"
+    ref="dialogRef"
+    class="picker"
+    :class="{ 'picker--opening': opening, 'picker--single': store.packPickerSingle }"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Choose a set"
+    @click.self="close"
+    @pointerdown="onPointerDown"
+    @pointerup="onPointerUp"
+  >
+    <button
+      v-for="(set, i) in sets"
+      :key="set.id"
+      class="pack"
+      :class="{ 'pack--focus': i === focusIndex }"
+      :data-pack="set.id"
+      :disabled="opening"
+      :aria-pressed="set.id === store.currentSetId"
+      :aria-label="
+        set.id === store.currentSetId ? `Open ${set.label} again, showing now` : `Open ${set.label}`
+      "
+      @click="choose(set.id)"
+      @mouseenter="hover(set.id)"
+      @mouseleave="hover(null)"
+      @focus="hover(set.id)"
     >
+      <span class="pack-name" aria-hidden="true">
+        {{ set.label }}
+        <span v-if="set.id === store.currentSetId" class="pack-now">Showing now</span>
+      </span>
+    </button>
+
+    <div class="picker-bar">
       <button
-        v-if="packPhase === 'idle'"
-        class="close-btn"
-        aria-label="Close"
-        @click="close"
+        v-if="store.packPickerSingle"
+        class="bar-btn"
+        aria-label="Previous pack"
+        :disabled="opening"
+        @click="step(-1)"
       >
-        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24">
-          <path d="M6 6l12 12M18 6 6 18" />
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+          <path d="M15 6l-6 6 6 6" />
         </svg>
       </button>
-
-      <!-- Loading spinner for slow-network case -->
-      <div
-        v-if="store.packOpeningPhase === 'waiting-load'"
-        class="loading-spinner"
-        role="status"
+      <p class="picker-hint" role="status">{{ hint }}</p>
+      <button
+        v-if="store.packPickerSingle"
+        class="bar-btn"
+        aria-label="Next pack"
+        :disabled="opening"
+        @click="step(1)"
       >
-        Loading cards…
-      </div>
-
-      <div class="booster-grid">
-        <button
-          v-for="set in SET_REGISTRY"
-          :key="set.id"
-          class="booster-pack"
-          :class="{
-            active: set.id === store.currentSetId && packPhase === 'idle',
-            loading: store.setLoading && packPhase === 'idle',
-            'pack-focus': packPhase !== 'idle' && set.id === animatingPackId && packPhase === 'focus',
-            'pack-shake': packPhase !== 'idle' && set.id === animatingPackId && packPhase === 'shake',
-            'pack-burst': packPhase !== 'idle' && set.id === animatingPackId && packPhase === 'burst',
-            'pack-hidden': packPhase !== 'idle' && set.id !== animatingPackId,
-          }"
-          :disabled="packPhase !== 'idle'"
-          :aria-pressed="set.id === store.currentSetId"
-          @click="selectSet(set.id, $event)"
-        >
-          <img
-            v-if="packImages[set.id]"
-            :src="packImages[set.id]"
-            alt=""
-            class="pack-image"
-          />
-          <span v-if="packPhase === 'idle'" class="pack-name">{{ set.label }}</span>
-          <span v-if="set.id === store.currentSetId && packPhase === 'idle'" class="pack-badge">
-            Showing now
-          </span>
-        </button>
-      </div>
-
-      <!-- Radial flash overlay during burst phase -->
-      <div v-if="packPhase === 'burst'" class="burst-flash" />
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+          <path d="M9 6l6 6-6 6" />
+        </svg>
+      </button>
+      <button class="bar-btn close-btn" :disabled="opening" @click="close">
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+        <span>Close</span>
+      </button>
     </div>
-  </Transition>
+  </div>
 </template>
 
 <style scoped>
-.booster-backdrop {
+/* Transparent: the packs are in the box behind it */
+.picker {
   position: fixed;
   inset: 0;
-  z-index: 150;
-  /* A bright stage for the packs; their golden glow needs a saturated ground */
-  background: radial-gradient(circle at 50% 35%, #5aa2f0 0%, #2a66c8 55%, #1b3f96 100%);
-  backdrop-filter: blur(12px);
-  outline: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  z-index: 70;
+  touch-action: pan-y;
 }
 
-.close-btn {
+/* Lies over its pack in the box; syncPicker writes where */
+.pack {
+  position: absolute;
+  left: calc(var(--x, -999px) - var(--w, 44px) / 2);
+  top: calc(var(--y, -999px) - var(--h, 44px) / 2);
+  width: max(44px, var(--w, 44px));
+  height: max(44px, var(--h, 44px));
+  padding: 0;
+  border: none;
+  border-radius: var(--r-inner);
+  background: transparent;
+  cursor: pointer;
+}
+
+.pack:focus-visible {
+  outline: var(--focus);
+  outline-offset: 6px;
+}
+
+.pack:disabled {
+  cursor: default;
+}
+
+.pack-name {
+  position: absolute;
+  top: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  font: 700 13px var(--font);
+  color: var(--ink);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.pack-now {
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.pack-now::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: var(--pika);
+  box-shadow: 0 0 0 1px var(--ink);
+  vertical-align: 1px;
+}
+
+.picker--opening .pack-name {
+  opacity: 0;
+}
+
+/* One at a time: only the pack in the middle carries its name and takes clicks */
+.picker--single .pack:not(.pack--focus) {
+  pointer-events: none;
+}
+
+.picker--single .pack:not(.pack--focus) .pack-name {
+  display: none;
+}
+
+.picker-bar {
   position: fixed;
-  top: 16px;
-  right: 16px;
-  z-index: 151;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
   display: flex;
   align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  padding: 0;
-  border-radius: var(--r-control);
-  background: var(--paper);
+  gap: 8px;
+  padding: 6px;
   border: var(--line);
+  border-radius: var(--r-panel);
+  background: var(--paper);
   box-shadow: var(--lift);
+  max-width: calc(100vw - 24px);
+}
+
+.picker-hint {
+  margin: 0;
+  padding: 0 12px;
+  font: 500 14px var(--font);
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-control);
+  background: var(--well);
+  font: 700 14px var(--font);
   color: var(--ink);
   cursor: pointer;
 }
 
-.close-btn svg {
+.bar-btn svg {
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
   stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.close-btn:focus-visible,
-.booster-pack:focus-visible {
-  outline: var(--focus);
-  outline-offset: 4px;
-}
-
-.close-btn:hover {
+.bar-btn:hover:not(:disabled) {
   border-color: var(--blue);
 }
 
-.booster-grid {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 24px;
-  justify-content: center;
-  padding: 24px;
-  max-width: 1280px;
+.bar-btn:focus-visible {
+  outline: var(--focus);
+  outline-offset: 2px;
 }
 
-.booster-pack {
-  position: relative;
-  width: 220px;
-  border-radius: 0;
-  border: none;
-  background: transparent;
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 0;
-  transition:
-    transform 0.25s ease,
-    opacity 0.25s ease;
-}
-
-.pack-image {
-  width: 100%;
-  height: auto;
-  display: block;
-  object-fit: contain;
-  pointer-events: none;
-  border-radius: var(--r-inner);
-  transition:
-    filter 0.25s ease,
-    box-shadow 0.25s ease;
-}
-
-.booster-pack:hover:not(:disabled) {
-  transform: scale(1.08);
-}
-
-.booster-pack:hover:not(:disabled):not(.active) .pack-image {
-  filter: drop-shadow(0 0 12px hsl(43, 100%, 65%)) drop-shadow(0 0 30px hsl(43, 100%, 55%));
-}
-
-.booster-pack:active:not(:disabled) {
-  transform: scale(1.02);
-}
-
-.booster-pack:disabled {
-  cursor: not-allowed;
-}
-
-.pack-name {
-  margin-top: 10px;
-  font: 700 15px var(--font);
-  color: #fff;
-}
-
-.pack-badge {
-  margin-top: 2px;
-  font:
-    500 13px var(--font);
-  color: var(--pika);
-}
-
-/* ── Pack opening animation phases ── */
-
-/* Non-selected packs fade out */
-.pack-hidden {
-  opacity: 0;
-  transform: scale(0.8);
-  transition:
-    opacity 0.4s ease,
-    transform 0.4s ease;
-  pointer-events: none;
-}
-
-/* Phase 1: Focus — selected pack slides from its grid position to center with golden glow.
-   --focus-tx / --focus-ty are set by JS based on the element's actual position. */
-.pack-focus {
-  z-index: 160;
-  transform: translate(var(--focus-tx, 0), var(--focus-ty, 0)) scale(1.3);
-  transition: transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
-  pointer-events: none;
-}
-
-.pack-focus .pack-image {
-  filter: drop-shadow(0 0 20px hsl(43, 100%, 65%)) drop-shadow(0 0 50px hsl(43, 100%, 50%));
-}
-
-/* Phase 2: Shake — wobble with intensified glow (holds the centered position) */
-.pack-shake {
-  z-index: 160;
-  transform: translate(var(--focus-tx, 0), var(--focus-ty, 0)) scale(1.3);
-  animation: pack-shake-anim 0.3s ease-in-out;
-  pointer-events: none;
-}
-
-.pack-shake .pack-image {
-  filter: drop-shadow(0 0 30px hsl(43, 100%, 70%)) drop-shadow(0 0 60px hsl(43, 100%, 55%))
-    drop-shadow(0 0 80px hsl(30, 100%, 50%));
-}
-
-@keyframes pack-shake-anim {
-  0% {
-    transform: translate(var(--focus-tx, 0), var(--focus-ty, 0)) scale(1.3) rotate(0deg);
-  }
-  14% {
-    transform: translate(var(--focus-tx, 0), var(--focus-ty, 0)) scale(1.3) rotate(3deg);
-  }
-  28% {
-    transform: translate(var(--focus-tx, 0), var(--focus-ty, 0)) scale(1.3) rotate(-4deg);
-  }
-  42% {
-    transform: translate(var(--focus-tx, 0), var(--focus-ty, 0)) scale(1.3) rotate(3deg);
-  }
-  57% {
-    transform: translate(var(--focus-tx, 0), var(--focus-ty, 0)) scale(1.3) rotate(-3deg);
-  }
-  71% {
-    transform: translate(var(--focus-tx, 0), var(--focus-ty, 0)) scale(1.3) rotate(2deg);
-  }
-  85% {
-    transform: translate(var(--focus-tx, 0), var(--focus-ty, 0)) scale(1.3) rotate(-1deg);
-  }
-  100% {
-    transform: translate(var(--focus-tx, 0), var(--focus-ty, 0)) scale(1.3) rotate(0deg);
-  }
-}
-
-/* Phase 3: Burst — scale up and fade out from centered position */
-.pack-burst {
-  z-index: 160;
-  animation: pack-burst-anim 0.4s ease-out forwards;
-  pointer-events: none;
-}
-
-@keyframes pack-burst-anim {
-  0% {
-    transform: translate(var(--focus-tx, 0), var(--focus-ty, 0)) scale(1.3);
-    opacity: 1;
-  }
-  100% {
-    transform: translate(var(--focus-tx, 0), var(--focus-ty, 0)) scale(2.5);
-    opacity: 0;
-  }
-}
-
-/* Radial flash overlay */
-.burst-flash {
-  position: fixed;
-  inset: 0;
-  z-index: 155;
-  background: radial-gradient(circle at center, rgba(255, 230, 150, 0.8) 0%, transparent 70%);
-  animation: flash-anim 0.4s ease-out forwards;
-  pointer-events: none;
-}
-
-@keyframes flash-anim {
-  0% {
-    opacity: 0;
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
-/* Loading spinner */
-.loading-spinner {
-  position: fixed;
-  bottom: 20%;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 160;
-  font:
-    500 14px var(--font);
-  color: #fff;
-  animation: pulse-text 1s ease-in-out infinite;
-}
-
-@keyframes pulse-text {
-  0%,
-  100% {
-    opacity: 0.5;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-/* Transitions */
-.booster-modal-enter-active {
-  transition: opacity 0.3s ease;
-}
-.booster-modal-enter-active .booster-pack {
-  transition:
-    opacity 0.3s ease,
-    transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.booster-modal-leave-active {
-  transition: opacity 0.25s ease;
-}
-
-.booster-modal-enter-from {
-  opacity: 0;
-}
-.booster-modal-enter-from .booster-pack {
-  opacity: 0;
-  transform: translateY(20px) scale(0.9);
-}
-.booster-modal-leave-to {
-  opacity: 0;
+.bar-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 
 @media (max-width: 768px) {
-  .booster-grid {
-    flex-wrap: wrap;
-    gap: 12px;
-    padding: 16px;
-    max-width: 100vw;
+  .picker-bar {
+    bottom: calc(12px + env(safe-area-inset-bottom));
   }
 
-  .booster-pack {
-    width: calc(33.33% - 8px);
-  }
-
-  .pack-name {
-    margin-top: 6px;
+  .picker-hint {
     font-size: 13px;
-    text-align: center;
+    padding: 0 4px;
+  }
+
+  .close-btn span {
+    display: none;
   }
 }
 </style>

@@ -480,7 +480,7 @@ function grainMap(): CanvasTexture | null {
  * to one side. On the equirectangular map, the direction toward the viewer
  * (+z) is at u = 0.75 and up is toward the top.
  */
-function roomReflection(): CanvasTexture | null {
+export function roomReflection(): CanvasTexture | null {
   if (cached.room !== undefined) return cached.room
   const w = 256
   const h = 128
@@ -530,7 +530,7 @@ function glowMap(): CanvasTexture | null {
 const hex = (c: number) => `#${c.toString(16).padStart(6, '0')}`
 
 /** A Poké Ball's outline, centred on the origin, `r` in radius: the 151 binder's motif. */
-function drawPokeball(ctx: CanvasRenderingContext2D, r: number) {
+export function drawPokeball(ctx: CanvasRenderingContext2D, r: number) {
   ctx.lineWidth = r * 0.2
   ctx.beginPath()
   ctx.arc(0, 0, r * 0.9, 0, Math.PI * 2)

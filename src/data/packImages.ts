@@ -6,7 +6,7 @@ import driPack from '@/assets/DRI-booster-pack.webp'
 import ascPack from '@/assets/ASC-booster-pack.webp'
 import celPack from '@/assets/30C-booster-pack.webp'
 
-/** Booster pack art per set id: shown in the pack modal and standing in the box. */
+/** Booster pack art per set id: worn by the set picker's packs and the pack standing in the box. */
 export const PACK_IMAGES: Record<string, string> = {
   'sv3-5_en': mewPack,
   'sv8-5_en': prePack,

@@ -103,7 +103,12 @@ onMounted(() => {
   <ToastContainer />
   <BoosterPackModal />
   <!-- Everything anchored to the bottom edge stacks here, so nothing needs to know the dock's height -->
-  <div class="bottom-stack" :class="{ 'bottom-stack--beside-tune': store.tunePage }">
+  <!-- The set picker brings its own bar along the bottom -->
+  <div
+    v-show="!store.showBoosterModal"
+    class="bottom-stack"
+    :class="{ 'bottom-stack--beside-tune': store.tunePage }"
+  >
     <InstructionsModal
       :is-mobile="store.isMobile"
       @enable-camera="onEnableCamera"

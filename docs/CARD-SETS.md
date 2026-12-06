@@ -141,7 +141,7 @@ Fields:
 
 Then give the set its room in `ROOMS` in `src/data/rooms.ts`: the tint of the back wall and the floor mat, and the print on the back wall (a shape drawn in the colours you list). Take the colours from the set's booster pack. A set without an entry gets the 151 room, and a unit test fails until it has its own.
 
-Put the set's booster pack art in `src/assets/` (about 472×862, transparent outside the pack) and list it in `PACK_IMAGES` in `src/data/packImages.ts`. The pack modal shows it, and the same picture stands in the back corner of the box. A set without one has no picture in the modal and no pack in the box.
+Put the set's booster pack art in `src/assets/` (about 472×862, transparent outside the pack) and list it in `PACK_IMAGES` in `src/data/packImages.ts`. The set picker wraps it round a 3D pack (the crimped outline is cut from its transparency, so it must not have a white surround), and the same picture stands in the back corner of the box. A set without one has no pack in the picker or the box.
 
 ### 3. Handle Prefix Mapping (if needed)
 
