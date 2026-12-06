@@ -79,14 +79,52 @@ describe('buildPackRow', () => {
     expect(parts.tags.every((t) => !t.visible)).toBe(true)
   })
 
-  it('puts the packs one step apart in a row on a phone, the first in the middle', () => {
+  it('shows one pack at a time on a phone, in the middle and a good share of its height', () => {
     const parts = build(new Scene(), box(7, 15, 12), true)
-    expect(parts.packs[0]!.rest.x).toBe(0)
-    expect(parts.packs[1]!.rest.x).toBeCloseTo(parts.step)
-    // One pack fills most of the phone's width, and a good share of its height
-    expect(parts.w).toBeLessThan(7)
+    expect(parts.packs.every((p) => p.rest.x === 0)).toBe(true)
+    expect(parts.packs.filter((p) => p.group.visible).map((p) => p.setId)).toEqual([ids[0]])
     expect(parts.h).toBeGreaterThan(15 * 0.4)
   })
+
+  // A phone at 390×844 (the default screen height, the phone's aspect) and a narrow desktop window
+  it.each([
+    ['a phone', box(24.81 * (390 / 844), 24.81, 19.8)],
+    ['a narrow window', box(24.81 * (700 / 900), 24.81, 19.8)],
+  ])(
+    'keeps the one-at-a-time packs inside the walls on %s while browsing and opening',
+    (_name, dims) => {
+      const parts = build(new Scene(), dims, true)
+      const animator = new PackAnimator(vi.fn(), vi.fn())
+      animator.attach(parts)
+      const inside = () => {
+        parts.root.updateMatrixWorld(true)
+        for (const object of [...parts.packs.map((p) => p.group), ...parts.root.children]) {
+          if (!object.visible || object === parts.row) continue
+          const { min, max } = new Box3().setFromObject(object)
+          expect(min.x).toBeGreaterThan(-dims.screenW / 2)
+          expect(max.x).toBeLessThan(dims.screenW / 2)
+          expect(max.y).toBeLessThan(dims.screenH / 2)
+          expect(max.z).toBeLessThan(0)
+        }
+      }
+      let t = 0
+      const run = (centre: number, seconds: number) => {
+        for (const end = t + seconds; t < end; t += 1 / 60) {
+          animator.tick(t, 1 / 60, new Set(), centre)
+          inside()
+        }
+      }
+      // Browse to the next pack and the one after, then open it: lift, shake, tear and drop
+      run(0, 0.2)
+      run(1, 0.8)
+      run(2, 0.8)
+      expect(parts.packs.filter((p) => p.group.visible).map((p) => p.setId)).toEqual([ids[2]])
+      animator.choose(ids[2]!, t, false)
+      run(2, OPEN_TIMES.lift + OPEN_TIMES.shake + OPEN_TIMES.tear + 0.1)
+      animator.spend(t)
+      run(2, OPEN_TIMES.drop)
+    },
+  )
 
   it('stands the current set’s pack forward of its neighbours in its row', () => {
     const parts = buildPackRow(new Scene(), box(60, 24.81, 19.8), ids, {

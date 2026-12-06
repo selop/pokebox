@@ -3,7 +3,10 @@ import type { PackMesh, PackParts } from '@/three/buildPacks'
 import { PACK_STYLE } from '@/three/buildPacks'
 
 /**
- * The set picker's motion. Hovered or focused packs lift a little. A chosen
+ * The set picker's motion. Hovered or focused packs lift a little. One at a
+ * time (phone) the packs all stand in the middle of the riser and only the
+ * shown one is up: browsing lowers it into the riser, as into a slot, and
+ * raises the next, so nothing ever passes through the box's walls. A chosen
  * pack comes to the middle, shakes, and its top strip tears off at the crimp;
  * the others sink back into the riser. Then `onOpened` tells the store, whose
  * state machine deals the cards out of the pack's mouth (see `mouth()`), or
@@ -46,6 +49,9 @@ export class PackAnimator {
   private lift = new Map<PackMesh, number>()
   /** Where the others have sunk to (0–1). */
   private sink = 0
+  /** One at a time: the pack that is up or on its way, and how far each is down in the riser (0–1). */
+  private shown = -1
+  private down = new Map<PackMesh, number>()
 
   constructor(
     private onOpened: () => void,
@@ -58,6 +64,8 @@ export class PackAnimator {
     this.opening = null
     this.lift.clear()
     this.sink = 0
+    this.shown = -1
+    this.down.clear()
   }
 
   /** Let go of the picker without animating it (it was disposed). */
@@ -131,11 +139,10 @@ export class PackAnimator {
     if (!parts) return
     const o = this.opening
 
-    // A phone shows one pack at a time: the row slides to bring the chosen one to the middle
     if (parts.single) {
-      const target = -centreIndex * parts.step
-      const k = 1 - Math.pow(0.002, dt)
-      parts.row.position.x += (target - parts.row.position.x) * k
+      this.tickSingle(parts, centreIndex, dt, reduced)
+      if (o) this.tickOpening(parts, o, time)
+      return
     }
 
     const k = 1 - Math.pow(0.0005, dt)
@@ -226,11 +233,49 @@ export class PackAnimator {
     const e = t * t
     g.position.y -= e * parts.h * 1.6
     g.position.z -= e * 4
-    g.rotation.set(-e * 0.6, 0, e * 0.4)
+    // One at a time the pack fills the box's width: it falls straight back, not rolling into a wall
+    g.rotation.set(-e * 0.6, 0, parts.single ? 0 : e * 0.4)
     if (t >= 1) {
       this.parts = null
       this.opening = null
       this.onSpent(parts)
+    }
+  }
+
+  /**
+   * One at a time: the shown pack goes down into the riser before the next
+   * comes up, at the same place, so two never pass through each other.
+   */
+  private tickSingle(parts: PackParts, centreIndex: number, dt: number, reduced: boolean) {
+    const o = this.opening
+    const speed = dt / 0.22
+    const packs = parts.packs
+    if (this.shown < 0) {
+      // On opening, the current pack is already up
+      this.shown = centreIndex
+      for (const [i, pack] of packs.entries()) this.down.set(pack, i === centreIndex ? 0 : 1)
+    }
+    const shown = packs[this.shown]
+    const isDown = (p: PackMesh | undefined) => !p || (this.down.get(p) ?? 1) >= 1
+    // Only once the shown pack is down does the wanted one come up
+    if (!o && centreIndex !== this.shown && (reduced || isDown(shown))) this.shown = centreIndex
+    for (const [i, pack] of packs.entries()) {
+      if (o && pack === o.pack) continue
+      const want =
+        !o &&
+        i === this.shown &&
+        i === centreIndex &&
+        (reduced || packs.every((p) => p === pack || isDown(p)))
+      const was = this.down.get(pack) ?? 1
+      const now = reduced ? (want ? 0 : 1) : Math.min(1, Math.max(0, was + (want ? -speed : speed)))
+      this.down.set(pack, now)
+      // Eased, and far enough that its top is below the riser's
+      const e = now * now * (3 - 2 * now)
+      const g = pack.group
+      g.position.set(pack.rest.x, pack.rest.y - e * parts.h * 1.15, pack.rest.z)
+      g.rotation.set(pack.restTilt, pack.restTurn, pack.restRoll)
+      g.visible = now < 1
+      if (pack.tag) pack.tag.visible = !o && i === this.shown && now < 0.5
     }
   }
 

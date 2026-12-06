@@ -94,11 +94,13 @@ export interface PackMesh {
   restTurn: number
   restTilt: number
   restRoll: number
+  /** Its name tag on the riser, when one could be drawn. */
+  tag?: Mesh
 }
 
 export interface PackParts {
   root: Group
-  /** Holds the packs; slides sideways on a phone to bring one to the middle. */
+  /** Holds the packs and their name tags. */
   row: Group
   packs: PackMesh[]
   /** Pack size, in cm. */
@@ -106,7 +108,7 @@ export interface PackParts {
   h: number
   /** Distance from one pack to the next. */
   step: number
-  /** One at a time (phone), or all in an arc. */
+  /** One at a time (phone): every pack stands in the middle and only the shown one is up; or all in an arc. */
   single: boolean
   /** Where the chosen pack opens: the middle of the band between the toolbar and the hint bar, in front of the riser. */
   centre: Vector3
@@ -363,7 +365,8 @@ export function packLayout(dims: DerivedDimensions, count: number, single: boole
   }
   // The riser's front face, just ahead of its packs; the chosen pack comes out in front of it to open
   const front = Math.min(z + forward * flatten + thick / 2 + 0.3, -0.1)
-  const chosenZ = front + thick + 0.4
+  // ...but behind the glass, even grown and shaking
+  const chosenZ = Math.min(front + thick + 0.4, -thick * 0.7 - 0.3)
   const near = seen(chosenZ)
   return {
     w,
@@ -377,8 +380,11 @@ export function packLayout(dims: DerivedDimensions, count: number, single: boole
     front,
     /** Where the chosen pack opens: the middle of the band, in front of the riser. */
     centre: new Vector3(0, mid / near, chosenZ),
-    /** It grows there, as far as the band allows. */
-    chosenScale: Math.max(1, Math.min(1.35, (2 * half * 0.85) / near / h)),
+    /** It grows there, as far as the band allows and never into the walls (with room to shake). */
+    chosenScale: Math.max(
+      1,
+      Math.min(1.35, (2 * half * 0.85) / near / h, (dims.screenW - 2 * margin) / (w * 1.15)),
+    ),
   }
 }
 
@@ -569,7 +575,11 @@ export function buildPackRow(
     // An oak riser under the tier, from the floor to where its packs stand; its front just ahead of them
     const front = layout.front - (layout.z - tier.z)
     const riserH = tier.top - floorY
-    const riserW = options.single ? dims.screenW * 1.2 : layout.step * count + layout.w * 0.4
+    // Inside the walls: on a phone the riser spans the box, in an arc it is as wide as its packs
+    const riserW = Math.min(
+      options.single ? dims.screenW : layout.step * count + layout.w * 0.4,
+      dims.screenW - 0.6,
+    )
     const riserGeo = new RoundedBoxGeometry(riserW, riserH, layout.depth, 3, 0.3)
     parts.geometries.push(riserGeo)
     const riser = new Mesh(riserGeo, riserMat)
@@ -583,7 +593,8 @@ export function buildPackRow(
       if (!made) return
       // -0.5 at the left end of the arc, 0.5 at the right
       const t = options.single || count < 2 ? 0 : i / (count - 1) - 0.5
-      const x = options.single ? i * layout.step : t * layout.step * (count - 1)
+      // One at a time they all stand in the middle, the hidden ones down in the riser (PackAnimator)
+      const x = options.single ? 0 : t * layout.step * (count - 1)
       const current = setId === options.currentSetId
       const forward = (s.arc.forward * 4 * t * t + (current ? s.current : 0)) * layout.flatten
       const jitter = Math.sin(index * 12.9898) * 0.5
@@ -599,6 +610,8 @@ export function buildPackRow(
       pack.group.rotation.set(pack.restTilt, pack.restTurn, pack.restRoll)
       row.add(pack.group)
       parts.packs.push(pack)
+      // One at a time, only the current set's pack is up to begin with (PackAnimator takes over)
+      if (options.single) pack.group.visible = current
 
       // Its name tag on the riser's face, printed, so it moves with the box exactly
       const map = tagTexture(options.labels?.[setId] ?? setId, current)
@@ -624,6 +637,8 @@ export function buildPackRow(
       tag.receiveShadow = true
       row.add(tag)
       parts.tags.push(tag)
+      pack.tag = tag
+      if (options.single) tag.visible = current
     })
   }
   scene.add(root)
