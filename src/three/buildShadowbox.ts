@@ -2,6 +2,7 @@ import {
   CanvasTexture,
   DoubleSide,
   ExtrudeGeometry,
+  Float32BufferAttribute,
   Mesh,
   MeshDepthMaterial,
   MeshStandardMaterial,
@@ -157,6 +158,28 @@ export function buildShadowbox(
     place(mesh, layer, texture)
   })
 
+  // The window's inner walls are lined with the art's own edge, stretched
+  // back to the plate, so a layer's cut edge meets a wall of the same colour
+  // from the side, not the white stack
+  const liner = new MeshStandardMaterial({
+    map: textures.layers[0],
+    emissiveMap: textures.layers[0],
+    color: paint(0xffffff).multiplyScalar(s.art.albedo),
+    emissive: paint(0xffffff),
+    emissiveIntensity: s.art.glow,
+    roughness: s.art.roughness,
+    transparent: true,
+  })
+  materials.push(liner)
+  glows.push([liner, s.art.glow])
+  for (const wall of windowLiners(cardW, cardH, window, depth)) {
+    geometries.push(wall.geometry)
+    wall.material = liner
+    wall.receiveShadow = true
+    wall.userData.shadowboxLiner = true
+    root.add(wall)
+  }
+
   const front = holoLayer(textures.frame)
   front.geometry.dispose()
   front.geometry = plane
@@ -174,6 +197,49 @@ export function buildShadowbox(
     edgeMap.dispose()
   }
   return root
+}
+
+/**
+ * Four planes lining the art window's inner walls, from the printed frame back
+ * to the plate. Each samples a sliver of the back plate along the window's
+ * edge, so the wall carries the art's edge colours at every height.
+ */
+function windowLiners(
+  cardW: number,
+  cardH: number,
+  [l, t, r, b]: [number, number, number, number],
+  depth: number,
+): Mesh[] {
+  const sliver = 0.006
+  // A hair inside the stack's own walls, so the two don't fight
+  const inset = 0.01
+  const x0 = -cardW / 2 + l * cardW + inset
+  const x1 = -cardW / 2 + r * cardW - inset
+  const y0 = cardH / 2 - t * cardH - inset
+  const y1 = cardH / 2 - b * cardH + inset
+  const v0 = 1 - t
+  const v1 = 1 - b
+  // PlaneGeometry's vertices: top-left, top-right, bottom-left, bottom-right
+  const wall = (w: number, h: number, uv: number[]) => {
+    const g = new PlaneGeometry(w, h)
+    g.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+    return new Mesh(g)
+  }
+  // Side walls: local x runs along the depth (rotated about y), local y up
+  const left = wall(depth, y0 - y1, [l + sliver, v0, l, v0, l + sliver, v1, l, v1])
+  left.rotation.y = Math.PI / 2
+  left.position.set(x0, (y0 + y1) / 2, -depth / 2)
+  const right = wall(depth, y0 - y1, [r, v0, r - sliver, v0, r, v1, r - sliver, v1])
+  right.rotation.y = -Math.PI / 2
+  right.position.set(x1, (y0 + y1) / 2, -depth / 2)
+  // Top and bottom: local x across, local y along the depth (rotated about x)
+  const top = wall(x1 - x0, depth, [l, v0, r, v0, l, v0 - sliver, r, v0 - sliver])
+  top.rotation.x = Math.PI / 2
+  top.position.set((x0 + x1) / 2, y0, -depth / 2)
+  const bottom = wall(x1 - x0, depth, [l, v1 + sliver, r, v1 + sliver, l, v1, r, v1])
+  bottom.rotation.x = -Math.PI / 2
+  bottom.position.set((x0 + x1) / 2, y1, -depth / 2)
+  return [left, right, top, bottom]
 }
 
 /**

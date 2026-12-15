@@ -50,10 +50,6 @@ REFINE_MIN_AREA = 0.0015
 REFINE_SMOOTH = 4
 # A layer this close (px at 2x) to the art window's edge runs on to the stack's walls
 WALL_REACH = 48
-# The nearest scenery layer's strip along the walls, as a share of the card's
-# width: as wide as the wall behind it shows from the side at full head travel
-# (the stack is 16% of the card's height deep, the layer about half way in)
-WALL_COVER = 0.12
 # LaMa works on the card at this height and the fill is scaled back up
 LAMA_H = 1024
 
@@ -128,7 +124,7 @@ def refine(mask):
     return smooth > 0.5
 
 
-def to_walls(mask, window_px, full_height=False):
+def to_walls(mask, window_px):
     """Run a scenery layer out to the stack's side walls, without steps.
 
     The stack's inner walls stand at the art window's left and right edges.
@@ -138,15 +134,12 @@ def to_walls(mask, window_px, full_height=False):
     the window's bottom (at least WALL_REACH wide, out to its own pixels where
     they come closer), and every row runs on to the card's edge, hidden in the
     stack. Layers nearer the eye cover what lies below them, so each layer meets
-    the wall along one clean contour. The nearest scenery layer runs up the
-    whole side (full_height): it papers the walls with the art behind it, so a
-    side view shows one straight wall edge, not a step per layer.
+    the wall along one clean contour.
     """
     x0, y0, x1, y1 = window_px
     h, w = mask.shape
     out = mask.copy()
-    # The nearest layer's strip hides the wall behind it at full head travel
-    r = int(WALL_COVER * w) if full_height else WALL_REACH
+    r = WALL_REACH
     xs = np.arange(w)[None, :]
     for side in ('left', 'right'):
         band = mask[:, x0 : x0 + r] if side == 'left' else mask[:, x1 - r : x1]
@@ -155,7 +148,7 @@ def to_walls(mask, window_px, full_height=False):
         hit[y1:] = False
         if not hit.any():
             continue
-        top = y0 if full_height else int(hit.argmax())
+        top = int(hit.argmax())
         rows = np.zeros(h, bool)
         rows[top:y1] = True
         if side == 'left':
@@ -335,14 +328,12 @@ def main():
         scenery = 0 < i < len(stack) - 1
         alpha = own if i == 0 else own | (grow(own, UNDERLAP) & nearer)
         if scenery:
-            alpha = to_walls(alpha, window_px, full_height=i == len(stack) - 2)
-        # Paint in what the nearer layers hide, a little wider than they are,
-        # and where the layer was run on to the walls over what lay behind it.
-        # The card's border is painted over too (the frame block hides it), so
+            alpha = to_walls(alpha, window_px)
+        # Paint in what the nearer layers hide, a little wider than they are.
+        # Where a layer was run on to the walls it keeps the card's own pixels,
+        # so it matches the layers behind it exactly. The card's border is painted over too (the frame block hides it), so
         # LaMa continues the sky under the printed panels, not the grey border
         hole = (grow(nearer, 6) & window) | grow(frame, 16) | ~window
-        if scenery:
-            hole |= alpha & ~grow(own, UNDERLAP)
         img = lama.fill(rgb, hole) if i < len(stack) - 1 or glyphs_in_art.any() else rgb
         a = soft_alpha(alpha & (card_alpha > 0))
         if i == 0:

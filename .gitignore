@@ -62,3 +62,4 @@ deploy.sh
 
 # Downloaded S3 assets (local sync copy)
 pokebox-assets/
+__pycache__/

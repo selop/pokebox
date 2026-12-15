@@ -54,8 +54,9 @@ describe('buildShadowbox', () => {
 
   it('stands the layers back to front behind the printed frame, every one casting a shadow', () => {
     const { box } = build(24.81, 19.8)
-    const zs = box.children.map((c) => c.position.z)
-    expect(box.children.map((c) => c.userData.shadowboxLayer)).toEqual([
+    const planes = box.children.filter((c) => !c.userData.shadowboxLiner)
+    const zs = planes.map((c) => c.position.z)
+    expect(planes.map((c) => c.userData.shadowboxLayer)).toEqual([
       'back',
       'mesas',
       'canyon',
@@ -64,7 +65,9 @@ describe('buildShadowbox', () => {
     ])
     expect([...zs].sort((a, b) => a - b)).toEqual(zs)
     expect(zs[0]).toBeLessThan(-3)
-    for (const c of box.children) expect(c.castShadow).toBe(true)
+    for (const c of planes) expect(c.castShadow).toBe(true)
+    // The window's four walls are lined with the art's edge
+    expect(box.children.filter((c) => c.userData.shadowboxLiner)).toHaveLength(4)
   })
 
   it('keeps the back plate and the subject on phones', () => {
