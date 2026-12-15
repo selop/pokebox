@@ -48,6 +48,12 @@ UNDERLAP = 28
 REFINE_CLOSE = 6
 REFINE_MIN_AREA = 0.0015
 REFINE_SMOOTH = 4
+# A layer this close (px at 2x) to the art window's edge runs on to the stack's walls
+WALL_REACH = 48
+# The nearest scenery layer's strip along the walls, as a share of the card's
+# width: as wide as the wall behind it shows from the side at full head travel
+# (the stack is 16% of the card's height deep, the layer about half way in)
+WALL_COVER = 0.12
 # LaMa works on the card at this height and the fill is scaled back up
 LAMA_H = 1024
 
@@ -120,6 +126,47 @@ def refine(mask):
                 m[lab == i] = 1 - target
     smooth = cv2.GaussianBlur(m.astype(np.float32), (0, 0), REFINE_SMOOTH)
     return smooth > 0.5
+
+
+def to_walls(mask, window_px, full_height=False):
+    """Run a scenery layer out to the stack's side walls, without steps.
+
+    The stack's inner walls stand at the art window's left and right edges.
+    A layer that stops short of them, or reaches them only in some rows,
+    shows the wall through notches from the side. So from the first row where
+    the layer comes within WALL_REACH px of a side, it covers that side down to
+    the window's bottom (at least WALL_REACH wide, out to its own pixels where
+    they come closer), and every row runs on to the card's edge, hidden in the
+    stack. Layers nearer the eye cover what lies below them, so each layer meets
+    the wall along one clean contour. The nearest scenery layer runs up the
+    whole side (full_height): it papers the walls with the art behind it, so a
+    side view shows one straight wall edge, not a step per layer.
+    """
+    x0, y0, x1, y1 = window_px
+    h, w = mask.shape
+    out = mask.copy()
+    # The nearest layer's strip hides the wall behind it at full head travel
+    r = int(WALL_COVER * w) if full_height else WALL_REACH
+    xs = np.arange(w)[None, :]
+    for side in ('left', 'right'):
+        band = mask[:, x0 : x0 + r] if side == 'left' else mask[:, x1 - r : x1]
+        hit = band.any(1)
+        hit[: y0] = False
+        hit[y1:] = False
+        if not hit.any():
+            continue
+        top = y0 if full_height else int(hit.argmax())
+        rows = np.zeros(h, bool)
+        rows[top:y1] = True
+        if side == 'left':
+            reach = np.where(hit, x0 + band[:, ::-1].shape[1] - 1 - band[:, ::-1].argmax(1), x0 + r)
+            reach = np.maximum(reach, x0 + r)
+            out |= rows[:, None] & (xs <= reach[:, None])
+        else:
+            reach = np.where(hit, x1 - r + band.argmax(1), x1 - r)
+            reach = np.minimum(reach, x1 - r)
+            out |= rows[:, None] & (xs >= reach[:, None])
+    return out
 
 
 def fill_holes(mask):
@@ -284,11 +331,19 @@ def main():
         nearer = glyphs_in_art.copy()
         for _, c in stack[i + 1 :]:
             nearer |= c
-        # Paint in what the nearer layers hide, a little wider than they are
+        # Scenery layers run on to the stack's side walls (the subject floats free)
+        scenery = 0 < i < len(stack) - 1
+        alpha = own if i == 0 else own | (grow(own, UNDERLAP) & nearer)
+        if scenery:
+            alpha = to_walls(alpha, window_px, full_height=i == len(stack) - 2)
+        # Paint in what the nearer layers hide, a little wider than they are,
+        # and where the layer was run on to the walls over what lay behind it.
         # The card's border is painted over too (the frame block hides it), so
         # LaMa continues the sky under the printed panels, not the grey border
-        img = lama.fill(rgb, (grow(nearer, 6) & window) | grow(frame, 16) | ~window) if i < len(stack) - 1 or glyphs_in_art.any() else rgb
-        alpha = own if i == 0 else own | (grow(own, UNDERLAP) & nearer)
+        hole = (grow(nearer, 6) & window) | grow(frame, 16) | ~window
+        if scenery:
+            hole |= alpha & ~grow(own, UNDERLAP)
+        img = lama.fill(rgb, hole) if i < len(stack) - 1 or glyphs_in_art.any() else rgb
         a = soft_alpha(alpha & (card_alpha > 0))
         if i == 0:
             a = np.minimum(card_alpha, 255)
