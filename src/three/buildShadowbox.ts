@@ -39,7 +39,25 @@ export const SHADOWBOX_STYLE = {
   art: { albedo: 0.45, glow: 0.8, roughness: 0.85 },
   /** Below this alpha a layer casts no shadow. */
   shadowAlpha: 0.5,
+  /** Opening and closing: the stack grows back from the printed frame (s). */
+  openSeconds: 0.6,
 } as const
+
+/**
+ * How far the shadowbox is open, 0 (flat: every layer pressed against the
+ * printed frame) to 1 (full depth). Scaling the root's depth moves the layers
+ * and stretches the stacked edges together; the layers are flat, so nothing
+ * distorts. Kept a hair above 0 so the matrices stay invertible.
+ */
+export function setShadowboxOpen(root: Mesh, t: number): void {
+  root.scale.z = Math.max(0.001, t)
+  root.userData.open = t
+}
+
+/** The subject (the Pokémon) layer, which depth of field focuses on. */
+export function shadowboxSubject(root: Mesh): Mesh | undefined {
+  return root.children.find((c) => c.userData.shadowboxLayer === 'subject') as Mesh | undefined
+}
 
 export interface ShadowboxTextures {
   /** One per layer, back to front, straight alpha. */
@@ -146,6 +164,7 @@ export function buildShadowbox(
   place(front, frame, textures.frame)
 
   root.userData.shadowbox = true
+  root.userData.open = 1
   root.userData.glowMaterials = glows
   root.userData.dispose = (scene?: Scene) => {
     const all = scene?.userData.glowMaterials as [MeshStandardMaterial, number][] | undefined

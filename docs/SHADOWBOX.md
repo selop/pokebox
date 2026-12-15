@@ -15,7 +15,8 @@ It reads the card's front and holo mask from `public/<set>/` and its prompts fro
 
 - **Subject and frame** come from the holo mask: the Pokémon's silhouette and every printed glyph are black there. The prompts' `subject.box` says which dark shape is the Pokémon. `frame` boxes add printed panels the mask shows as holo (the "evolves from" disc, the HP swoosh).
 - **Middle layers** are cut by SAM 2 from the prompts' boxes and points (`[x, y, 1]` keeps, `[x, y, 0]` excludes; card fractions from the top left). A shape belongs to the nearest layer that claims it.
-- **Holes** behind every layer are painted in by LaMa, and each layer reaches `UNDERLAP` px under the layers in front, so no gap opens when the head moves.
+- **Cleanup:** each SAM cut is closed, rid of specks and pinholes and smoothed (`refine`, `REFINE_*`).
+- **Holes** behind every layer are painted in by LaMa (the card's border and the printed panels too, so the back plate continues the sky under them), and each layer reaches `UNDERLAP` px under the layers in front, so no gap opens when the head moves.
 - Check the contact sheet (`--sheet`): the layer map, then each layer on a checkerboard. Adjust the prompts and run again.
 
 Then list the card in `SHADOWBOX_CARDS` (`src/data/shadowbox.ts`).

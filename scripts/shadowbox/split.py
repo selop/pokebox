@@ -43,6 +43,11 @@ STRIP_TOP = 0.845
 SUBJECT_MIN_AREA = 0.004
 # How far (px at 2x) each layer reaches under the layers in front of it
 UNDERLAP = 28
+# Cleaning the cut layers (px at 2x): gaps closed, specks and holes below
+# this share of the card dropped, outline smoothed
+REFINE_CLOSE = 6
+REFINE_MIN_AREA = 0.0015
+REFINE_SMOOTH = 4
 # LaMa works on the card at this height and the fill is scaled back up
 LAMA_H = 1024
 
@@ -102,6 +107,21 @@ def printed_parts(holo, card_alpha, dark_below, subject_box):
     return frame, subject, window
 
 
+def refine(mask):
+    """Clean a SAM cut: drop specks and pinholes, then smooth its outline."""
+    h, w = mask.shape
+    m = cv2.morphologyEx(mask.astype(np.uint8), cv2.MORPH_CLOSE, disk(REFINE_CLOSE))
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, disk(REFINE_CLOSE))
+    for target in (1, 0):
+        part = (m == target).astype(np.uint8)
+        n, lab, stats, _ = cv2.connectedComponentsWithStats(part, connectivity=8)
+        for i in range(1, n):
+            if stats[i, cv2.CC_STAT_AREA] < REFINE_MIN_AREA * h * w:
+                m[lab == i] = 1 - target
+    smooth = cv2.GaussianBlur(m.astype(np.float32), (0, 0), REFINE_SMOOTH)
+    return smooth > 0.5
+
+
 def fill_holes(mask):
     m = mask.astype(np.uint8)
     contours, _ = cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
@@ -146,10 +166,19 @@ class Lama:
             os.replace(LAMA_PATH + '.part', LAMA_PATH)
         self.model = torch.jit.load(LAMA_PATH, map_location=DEVICE).eval()
 
-    def fill(self, rgb, hole):
-        """rgb with the hole painted in; only the hole's pixels change."""
+    def fill(self, rgb, hole, crop=None):
+        """rgb with the hole painted in; only the hole's pixels change.
+
+        With crop (x0, y0, x1, y1 in px) LaMa sees only that part, so the
+        card's grey border isn't carried into holes that touch the window.
+        """
         if not hole.any():
             return rgb
+        if crop:
+            x0, y0, x1, y1 = crop
+            out = rgb.copy()
+            out[y0:y1, x0:x1] = self.fill(rgb[y0:y1, x0:x1], hole[y0:y1, x0:x1])
+            return out
         h, w = hole.shape
         s = LAMA_H / h
         sw, sh = int(round(w * s / 8)) * 8, LAMA_H
@@ -220,7 +249,7 @@ def main():
             cut |= sam.cut(rgb, obj)
         for obj in layer.get('drop', []):
             cut &= ~sam.cut(rgb, obj)
-        cut = cv2.morphologyEx(cut.astype(np.uint8), cv2.MORPH_OPEN, disk(3)) > 0
+        cut = refine(cut)
         middle.append((layer, cut & window & ~subject))
     # A shape belongs to the nearest layer that claims it
     for i in range(len(middle)):
@@ -239,6 +268,8 @@ def main():
     )
 
     lama = Lama()
+    h, w = subject.shape
+    window_px = (int(BORDER * w), int(BORDER * h), int((1 - BORDER) * w), int(STRIP_TOP * h))
     out_dir = f'{args.public}/{args.set_id}/shadowbox/{args.card}'
     os.makedirs(out_dir, exist_ok=True)
     manifest = {
@@ -254,7 +285,9 @@ def main():
         for _, c in stack[i + 1 :]:
             nearer |= c
         # Paint in what the nearer layers hide, a little wider than they are
-        img = lama.fill(rgb, grow(nearer, 6) & window) if i < len(stack) - 1 or glyphs_in_art.any() else rgb
+        # The card's border is painted over too (the frame block hides it), so
+        # LaMa continues the sky under the printed panels, not the grey border
+        img = lama.fill(rgb, (grow(nearer, 6) & window) | grow(frame, 16) | ~window) if i < len(stack) - 1 or glyphs_in_art.any() else rgb
         alpha = own if i == 0 else own | (grow(own, UNDERLAP) & nearer)
         a = soft_alpha(alpha & (card_alpha > 0))
         if i == 0:

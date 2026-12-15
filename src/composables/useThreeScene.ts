@@ -19,6 +19,7 @@ import {
   TextureLoader,
   VSMShadowMap,
   Vector2,
+  Vector3,
   WebGLRenderer,
 } from 'three'
 import type { ToneMappingAlgorithm } from '@/types'
@@ -41,6 +42,7 @@ import { buildProps, dressProps, packTexture, type PropParts } from '@/three/bui
 import { buildDepthShade, buildDust, tickDust } from '@/three/buildAir'
 import { buildPackRow, disposePacks, packScreenRect, tickPackLights, type PackParts } from '@/three/buildPacks'
 import { PackAnimator } from '@/three/PackAnimator'
+import { SHADOWBOX_STYLE, setShadowboxOpen, shadowboxSubject } from '@/three/buildShadowbox'
 import {
   buildControls,
   disposeControls,
@@ -94,6 +96,9 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   let bloomPass: UnrealBloomPass | null = null
   let bokehPass: BokehPass | null = null
   let lastCardZ = 0 // cached card Z for DOF focus stability during transitions
+  /** The shadowbox's own depth of field (when Tune's is off): back layers just soften. */
+  const SHADOWBOX_BLUR = 0.006
+  const focusPoint = new Vector3()
   const FSTOP_SCALE = 0.003 // maps f-stop to BokehPass aperture: aperture = FSTOP_SCALE / fStop
   const TONE_MAP: Record<ToneMappingAlgorithm, ToneMapping> = {
     aces: ACESFilmicToneMapping,
@@ -139,6 +144,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
   let fanDofRamp: { startTime: number; duration: number; from: number; to: number } | null = null
   let prevZoomedFanIndex: number | string | null = null
   let prevUnzooming = false
+  /** The shadowbox opening (to 1) or closing (to 0); `done` runs when it gets there. */
+  let shadowboxRamp: { startTime: number; from: number; to: number; done?: () => void } | null = null
 
   // Delegates
   const mergeAnimator = new MergeAnimator(store)
@@ -863,6 +870,19 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     // Animate merge/explode for single card layers
     mergeAnimator.tick(meshes)
 
+    // The shadowbox opens out of the flat card and folds back into it
+    const box = meshes[0]?.userData.shadowbox ? meshes[0] : null
+    if (shadowboxRamp) {
+      const t = Math.min((time - shadowboxRamp.startTime) / SHADOWBOX_STYLE.openSeconds, 1)
+      const ease = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
+      if (box) setShadowboxOpen(box, shadowboxRamp.from + (shadowboxRamp.to - shadowboxRamp.from) * ease)
+      if (t >= 1 || !box) {
+        const done = shadowboxRamp.done
+        shadowboxRamp = null
+        done?.()
+      }
+    }
+
     // Idle float position offsets — applied after merge animator (which does absolute position.set())
     if (idleFloat) {
       const dims = store.dimensions
@@ -962,7 +982,10 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
 
     // Render — always through the compositor so the FBO pipeline is identical
     // whether DOF/bloom are active or not (consistent lighting).
-    const dofManual = store.config.dof.enabled && store.cardDisplayMode === 'single'
+    // A shadowbox focuses on its subject; the blur grows as the box opens
+    const shadowboxOpen = box ? (box.userData.open as number) : 0
+    const dofManual =
+      (store.config.dof.enabled || shadowboxOpen > 0.01) && store.cardDisplayMode === 'single'
     const fanDofActive = fanDofMaxBlur > 0 || fanDofRamp !== null ||
       (store.cardDisplayMode === 'fan' && (fanAnimator.zoomedFanIndex !== null || fanAnimator.isZooming)) ||
       (inBinder && binderAnimator.inspectedId !== null)
@@ -988,6 +1011,8 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
             ? binderAnimator.inspectedMesh
             : meshes.find((m) => m.userData.fanIndex === fanAnimator.zoomedFanIndex)
           if (zoomedMesh) focusZ = zoomedMesh.position.z
+        } else if (box) {
+          focusZ = (shadowboxSubject(box) ?? box).getWorldPosition(focusPoint).z
         } else if (meshes.length > 0) {
           focusZ = meshes[0]!.position.z
         }
@@ -995,7 +1020,11 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
         const focusDist = Math.abs(camera.position.z - focusZ) + store.config.dof.focusOffset
         u['focus']!.value = focusDist
         u['aperture']!.value = FSTOP_SCALE / store.config.dof.fStop
-        u['maxblur']!.value = fanDofActive ? fanDofMaxBlur : store.config.dof.maxBlur
+        u['maxblur']!.value = fanDofActive
+          ? fanDofMaxBlur
+          : store.config.dof.enabled
+            ? store.config.dof.maxBlur
+            : SHADOWBOX_BLUR * shadowboxOpen
       } else {
         u['maxblur']!.value = 0
       }
@@ -1259,13 +1288,38 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     },
   )
 
-  // The shadowbox toggle: load the card's layers (or drop them) and rebuild the card
+  // The shadowbox toggle: load the card's layers and open the box out of the
+  // flat card, or fold it back flat and rebuild the plain card. Only the
+  // toggle animates; changing card just rebuilds.
   watch(
     () => store.shadowboxShown,
     (shown) => {
       if (!cardLoader || store.cardDisplayMode !== 'single') return
-      if (!shown) cardLoader.releaseShadowbox()
-      loadForDisplay(store.displayCardIds).then(() => rebuildCardsOnly())
+      const animate = store.canShadowbox && !prefersReducedMotion.value
+      const now = () => performance.now() * 0.001
+      if (shown) {
+        loadForDisplay(store.displayCardIds).then(() => {
+          if (!store.shadowboxShown) return
+          rebuildCardsOnly()
+          const box = cardMeshes.value[0]
+          if (!animate || !box?.userData.shadowbox) return
+          setShadowboxOpen(box, 0)
+          shadowboxRamp = { startTime: now(), from: 0, to: 1 }
+        })
+        return
+      }
+      const flat = () => {
+        if (store.shadowboxShown) return
+        cardLoader?.releaseShadowbox()
+        loadForDisplay(store.displayCardIds).then(() => rebuildCardsOnly())
+      }
+      const box = cardMeshes.value[0]
+      if (animate && box?.userData.shadowbox) {
+        shadowboxRamp = { startTime: now(), from: box.userData.open as number, to: 0, done: flat }
+      } else {
+        shadowboxRamp = null
+        flat()
+      }
     },
   )
 

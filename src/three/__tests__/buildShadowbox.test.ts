@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { Box3, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, Texture } from 'three'
-import { buildShadowbox, shadowboxDepth } from '@/three/buildShadowbox'
+import { Box3, Vector3, Mesh, MeshBasicMaterial, PlaneGeometry, Scene, Texture } from 'three'
+import { buildShadowbox, setShadowboxOpen, shadowboxDepth, shadowboxSubject } from '@/three/buildShadowbox'
 import { layersFor, type ShadowboxManifest } from '@/data/shadowbox'
 import { DEFAULT_CARD } from '@/data/defaults'
 
@@ -70,5 +70,16 @@ describe('buildShadowbox', () => {
   it('keeps the back plate and the subject on phones', () => {
     expect(layersFor(manifest, true).map((l) => l.name)).toEqual(['back', 'subject'])
     expect(layersFor(manifest, false)).toHaveLength(4)
+  })
+
+  it('opens out of the flat card: closed, every layer lies at the printed frame', () => {
+    const { box } = build(24.81, 19.8)
+    const depth = () => new Box3().setFromObject(box).getSize(new Vector3()).z
+    const open = depth()
+    setShadowboxOpen(box, 0)
+    expect(depth()).toBeLessThan(0.1)
+    setShadowboxOpen(box, 1)
+    expect(depth()).toBeCloseTo(open)
+    expect(shadowboxSubject(box)?.userData.shadowboxLayer).toBe('subject')
   })
 })
