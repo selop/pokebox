@@ -48,6 +48,9 @@ UNDERLAP = 28
 REFINE_CLOSE = 6
 REFINE_MIN_AREA = 0.0015
 REFINE_SMOOTH = 4
+# Ink lines and the white keyline round printed text (luminance, 0-255)
+INK_DARK = 90
+KEYLINE_WHITE = 215
 # A layer this close (px at 2x) to the art window's edge runs on to the stack's walls
 WALL_REACH = 48
 # LaMa works on the card at this height and the fill is scaled back up
@@ -73,14 +76,14 @@ def load_inputs(public, set_id, card):
     return rgba, holo
 
 
-def printed_parts(holo, card_alpha, dark_below, subject_box, art_boxes=()):
+def printed_parts(holo, rgb, card_alpha, dark_below, subject_box, art, keyline=False):
     """The frame layer and the subject, both from the holo mask.
 
     The mask is black where the card has no holo: the Pokemon's silhouette and
     every printed glyph (name, HP, attacks, energy icons). Big dark shapes
-    lying mostly inside the prompt's subject box are the subject. Dark shapes
-    lying mostly inside one of art_boxes are painted art (the little Pokemon
-    in the scenery) and stay with the art; every other dark shape is print.
+    lying mostly inside the prompt's subject box are the subject. Painted
+    Pokemon in the scenery are dark in the mask too: `art` (their SAM cuts)
+    keeps them with the art. Every other dark shape is print.
     """
     h, w = holo.shape
     yy, xx = np.mgrid[0:h, 0:w]
@@ -96,13 +99,10 @@ def printed_parts(holo, card_alpha, dark_below, subject_box, art_boxes=()):
         part = lab == i
         area = stats[i, cv2.CC_STAT_AREA]
         inside = part[by0:by1, bx0:bx1].sum() / area
-        in_art = any(
-            part[int(y0 * h) : int(y1 * h), int(x0 * w) : int(x1 * w)].sum() / area > 0.8
-            for x0, y0, x1, y1 in art_boxes
-        )
         if area >= SUBJECT_MIN_AREA * h * w and inside > 0.8:
             subject |= part
-        elif in_art:
+        elif art[part].mean() > 0.5:
+            # Mostly inside a painted Pokemon: its linework, not print
             continue
         else:
             glyphs |= part
@@ -112,6 +112,13 @@ def printed_parts(holo, card_alpha, dark_below, subject_box, art_boxes=()):
     subject = fill_holes(subject)
     # Icons are printed as outlines in the mask: take their insides too
     glyphs = fill_holes(grow(glyphs, 3)) & ~subject
+    # Text printed on a light painted ground (Mew ex) has a white keyline and
+    # dark antialiasing beyond the mask's glyphs: take them along, or they stay
+    # behind as halos in the art. Off by default: on dark art it would pull
+    # the art's own darks onto the frame
+    lum = rgb.mean(2)
+    for _ in range(2 if keyline else 0):
+        glyphs |= grow(glyphs, 4) & ((lum > KEYLINE_WHITE) | (lum < INK_DARK)) & window & ~subject
     frame = (~window | glyphs) & (card_alpha > 0)
     return frame, subject, window
 
@@ -169,6 +176,15 @@ def to_walls(mask, window_px):
             reach = np.minimum(reach, x1 - r)
             out |= rows[:, None] & (xs >= reach[:, None])
     return out
+
+
+def take_outline(mask, rgb):
+    """Grow a cut over the ink line along its edge, so the shape keeps its
+    own outline (cut on the outside of the line) and the layer behind gets none."""
+    ink = rgb.mean(2) < INK_DARK
+    for _ in range(3):
+        mask = mask | (grow(mask, 4) & ink)
+    return mask
 
 
 def fill_holes(mask):
@@ -281,15 +297,20 @@ def main():
         prompts = json.load(f)
     rgba, holo = load_inputs(args.public, args.set_id, args.card)
     rgb, card_alpha = rgba[..., :3].copy(), rgba[..., 3]
+    sam = Sam()
+    # Painted Pokemon in the scenery: art, though the mask shows them like print
+    art = np.zeros(holo.shape, bool)
+    for obj in prompts.get('notPrint', []):
+        art |= sam.cut(rgb, obj)
     frame, subject, window = printed_parts(
         holo,
+        rgb,
         card_alpha,
         prompts.get('darkBelow', 90),
         prompts['subject']['box'],
-        [o['box'] for o in prompts.get('notPrint', [])],
+        art,
+        prompts.get('textKeyline', False),
     )
-
-    sam = Sam()
     # Printed panels the mask shows as holo (the "evolves from" disc and bar,
     # the HP swoosh) join the frame when the prompts name them
     for obj in prompts.get('frame', []):
@@ -302,7 +323,7 @@ def main():
             cut |= sam.cut(rgb, obj)
         for obj in layer.get('drop', []):
             cut &= ~sam.cut(rgb, obj)
-        cut = refine(cut)
+        cut = take_outline(refine(cut), rgb)
         middle.append((layer, cut & window & ~subject))
     # A shape belongs to the nearest layer that claims it
     for i in range(len(middle)):
@@ -316,7 +337,7 @@ def main():
     sub = prompts.get('subject', {})
     stack = (
         [({'name': 'back', 'z': 0.0, 'foil': 'none'}, window | ~frame)]
-        + [({'name': l['name'], 'z': l['z'], 'foil': l.get('foil', 'none')}, c) for l, c in middle]
+        + [({'name': l['name'], 'z': l['z'], 'foil': l.get('foil', 'none'), 'walls': l.get('walls', True)}, c) for l, c in middle]
         + [({'name': 'subject', 'z': sub.get('z', 0.75), 'foil': sub.get('foil', 'etch')}, subject)]
     )
 
@@ -340,13 +361,18 @@ def main():
         # Scenery layers run on to the stack's side walls (the subject floats free)
         scenery = 0 < i < len(stack) - 1
         alpha = own if i == 0 else own | (grow(own, UNDERLAP) & nearer)
-        if scenery:
+        walls = meta.pop('walls', True)
+        if scenery and walls:
             alpha = to_walls(alpha, window_px)
         # Paint in what the nearer layers hide, a little wider than they are.
         # Where a layer was run on to the walls it keeps the card's own pixels,
         # so it matches the layers behind it exactly. The card's border is painted over too (the frame block hides it), so
         # LaMa continues the sky under the printed panels, not the grey border
         hole = (grow(nearer, 6) & window) | grow(frame, 16) | ~window
+        # Ink next to the hole that isn't this layer's: LaMa would draw it on
+        # as a second outline under the layer in front
+        mine = own if i > 0 else np.zeros_like(own)
+        hole |= grow(hole, 10) & (rgb.mean(2) < INK_DARK) & window & ~mine
         img = lama.fill(rgb, hole) if i < len(stack) - 1 or glyphs_in_art.any() else rgb
         a = soft_alpha(alpha & (card_alpha > 0))
         if i == 0:
