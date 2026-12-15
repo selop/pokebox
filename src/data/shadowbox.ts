@@ -4,7 +4,7 @@ import { assetUrl } from '@/utils/assetUrl'
  * Cards that have shadowbox layers (`setId:cardId`), made offline by
  * scripts/shadowbox/split.py into public/<setId>/shadowbox/<NNN>/.
  */
-export const SHADOWBOX_CARDS = new Set(['sv3-5_en:199'])
+export const SHADOWBOX_CARDS = new Set(['sv3-5_en:199', 'sv4-5_en:232'])
 
 export type ShadowboxFoil = 'none' | 'etch' | 'holo'
 

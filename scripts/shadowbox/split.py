@@ -73,13 +73,14 @@ def load_inputs(public, set_id, card):
     return rgba, holo
 
 
-def printed_parts(holo, card_alpha, dark_below, subject_box):
+def printed_parts(holo, card_alpha, dark_below, subject_box, art_boxes=()):
     """The frame layer and the subject, both from the holo mask.
 
     The mask is black where the card has no holo: the Pokemon's silhouette and
     every printed glyph (name, HP, attacks, energy icons). Big dark shapes
-    lying mostly inside the prompt's subject box are the subject; every other
-    dark shape is print.
+    lying mostly inside the prompt's subject box are the subject. Dark shapes
+    lying mostly inside one of art_boxes are painted art (the little Pokemon
+    in the scenery) and stay with the art; every other dark shape is print.
     """
     h, w = holo.shape
     yy, xx = np.mgrid[0:h, 0:w]
@@ -95,8 +96,14 @@ def printed_parts(holo, card_alpha, dark_below, subject_box):
         part = lab == i
         area = stats[i, cv2.CC_STAT_AREA]
         inside = part[by0:by1, bx0:bx1].sum() / area
+        in_art = any(
+            part[int(y0 * h) : int(y1 * h), int(x0 * w) : int(x1 * w)].sum() / area > 0.8
+            for x0, y0, x1, y1 in art_boxes
+        )
         if area >= SUBJECT_MIN_AREA * h * w and inside > 0.8:
             subject |= part
+        elif in_art:
+            continue
         else:
             glyphs |= part
     # Close the silhouette's pinholes; glyphs get a little outline so their
@@ -130,8 +137,7 @@ def to_walls(mask, window_px):
     The stack's inner walls stand at the art window's left and right edges.
     A layer that stops short of them, or reaches them only in some rows,
     shows the wall through notches from the side. So from the first row where
-    the layer comes within WALL_REACH px of a side, it covers that side down to
-    the window's bottom (at least WALL_REACH wide, out to its own pixels where
+    the layer comes within WALL_REACH px of a side to the last, it covers that side (at least WALL_REACH wide, out to its own pixels where
     they come closer), and every row runs on to the card's edge, hidden in the
     stack. Layers nearer the eye cover what lies below them, so each layer meets
     the wall along one clean contour.
@@ -148,9 +154,12 @@ def to_walls(mask, window_px):
         hit[y1:] = False
         if not hit.any():
             continue
+        # Only across the layer's own height at that wall: a cloud touching the
+        # side doesn't become a pillar, a hill closes its notches
         top = int(hit.argmax())
+        bottom = h - int(hit[::-1].argmax())
         rows = np.zeros(h, bool)
-        rows[top:y1] = True
+        rows[top:bottom] = True
         if side == 'left':
             reach = np.where(hit, x0 + band[:, ::-1].shape[1] - 1 - band[:, ::-1].argmax(1), x0 + r)
             reach = np.maximum(reach, x0 + r)
@@ -273,7 +282,11 @@ def main():
     rgba, holo = load_inputs(args.public, args.set_id, args.card)
     rgb, card_alpha = rgba[..., :3].copy(), rgba[..., 3]
     frame, subject, window = printed_parts(
-        holo, card_alpha, prompts.get('darkBelow', 90), prompts['subject']['box']
+        holo,
+        card_alpha,
+        prompts.get('darkBelow', 90),
+        prompts['subject']['box'],
+        [o['box'] for o in prompts.get('notPrint', [])],
     )
 
     sam = Sam()
