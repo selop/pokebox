@@ -15,7 +15,10 @@ export function updateShaderUniforms(
   singleCardSize: number,
   cardSize: number,
 ): void {
-  for (const mesh of meshes) {
+  // A shadowbox's holo layers are children of its frame
+  const all: Mesh[] = []
+  for (const root of meshes) root.traverse((o) => (o as Mesh).isMesh && all.push(o as Mesh))
+  for (const mesh of all) {
     // Find the ShaderMaterial — either the sole material or the first one in an array
     const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material]
     const shaderMat = mats.find((m): m is ShaderMaterial => (m as ShaderMaterial).isShaderMaterial === true) as ShaderMaterial | undefined

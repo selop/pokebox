@@ -2,6 +2,7 @@ import { LinearFilter, LinearMipmapLinearFilter, Texture, TextureLoader } from '
 import type { WebGLRenderer } from 'three'
 import { CARD_CATALOG } from '@/data/cardCatalog'
 import { HERO_ASSETS } from '@/data/heroAssets'
+import { shadowboxUrl, type ShadowboxManifest } from '@/data/shadowbox'
 import { useAppStore } from '@/stores/app'
 import { perfTracker } from '@/utils/perfTracker'
 import { tracer } from '@/telemetry'
@@ -26,6 +27,14 @@ export interface SparkleIriTextures {
   iri2: Texture
 }
 
+/** A shadowbox card's manifest and its layers' textures (back to front, then the frame). */
+export interface ShadowboxAssets {
+  key: string
+  manifest: ShadowboxManifest
+  layers: Texture[]
+  frame: Texture
+}
+
 export interface BirthdayTextures {
   dank: Texture
   dank2: Texture
@@ -48,6 +57,9 @@ export function useCardLoader(renderer: WebGLRenderer) {
   let noiseTexture: Texture | null = null
   let grainTexture: Texture | null = null
   let cardBackTexture: Texture | null = null
+  /** Only one card's shadowbox is kept: the one showing. */
+  let shadowbox: ShadowboxAssets | null = null
+  let shadowboxLoading: { key: string; promise: Promise<ShadowboxAssets | null> } | null = null
 
   /** Bumped by clearCache so loads that finish after a set switch are dropped, not cached under the new set's ids. */
   let generation = 0
@@ -63,6 +75,62 @@ export function useCardLoader(renderer: WebGLRenderer) {
     for (const tex of thumbs.values()) disposeThumb(tex)
     thumbs.clear()
     thumbsLoading.clear()
+    releaseShadowbox()
+  }
+
+  /**
+   * Load a card's shadowbox layers (see src/data/shadowbox.ts), replacing the
+   * previous card's. Resolves null when they can't be loaded.
+   */
+  function loadShadowbox(setId: string, cardId: string): Promise<ShadowboxAssets | null> {
+    const key = `${setId}:${cardId}`
+    if (shadowbox?.key === key) return Promise.resolve(shadowbox)
+    if (shadowboxLoading?.key === key) return shadowboxLoading.promise
+    const url = (file: string) => shadowboxUrl(setId, cardId, file)
+    const texture = (file: string) =>
+      loader.loadAsync(url(file)).then((tex) => {
+        applyFilters(tex, true)
+        return tex
+      })
+    const promise = fetch(url('manifest.json'))
+      .then((resp) => {
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`)
+        return resp.json() as Promise<ShadowboxManifest>
+      })
+      .then(async (manifest) => {
+        const [frame, ...layers] = await Promise.all(
+          [manifest.frame, ...manifest.layers].map((l) => texture(l.src)),
+        )
+        const assets = { key, manifest, layers, frame: frame! }
+        // Another card was asked for meanwhile
+        if (shadowboxLoading?.promise !== promise) {
+          for (const t of [assets.frame, ...assets.layers]) t.dispose()
+          return null
+        }
+        releaseShadowbox()
+        shadowbox = assets
+        return assets
+      })
+      .catch(() => {
+        console.warn(`[useCardLoader] Failed to load the shadowbox for ${key}`)
+        useAppStore().addToast('The shadowbox could not be loaded')
+        return null
+      })
+      .finally(() => {
+        if (shadowboxLoading?.promise === promise) shadowboxLoading = null
+      })
+    shadowboxLoading = { key, promise }
+    return promise
+  }
+
+  function getShadowbox(setId: string, cardId: string): ShadowboxAssets | null {
+    return shadowbox?.key === `${setId}:${cardId}` ? shadowbox : null
+  }
+
+  function releaseShadowbox(): void {
+    if (!shadowbox) return
+    for (const t of [shadowbox.frame, ...shadowbox.layers]) t.dispose()
+    shadowbox = null
   }
 
   function disposeThumb(tex: Texture): void {
@@ -592,5 +660,8 @@ export function useCardLoader(renderer: WebGLRenderer) {
     getGrainTexture,
     loadCardBackTexture,
     getCardBackTexture,
+    loadShadowbox,
+    getShadowbox,
+    releaseShadowbox,
   }
 }

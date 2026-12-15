@@ -537,6 +537,13 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     const loader = cardLoader
     // The binder's pockets use thumbnails (syncBinder), never full fronts
     if (!loader || store.cardDisplayMode === 'binder') return Promise.resolve()
+    // A shadowbox card waits for its layers too
+    if (store.shadowboxShown) {
+      return Promise.all([
+        loader.loadCards(ids),
+        loader.loadShadowbox(store.currentSetId, ids[0]!),
+      ]).then(() => {})
+    }
     if (store.cardDisplayMode !== 'fan') return loader.loadCards(ids)
     return loader.loadFronts(ids).then(() => {
       void loader.loadCards(ids)
@@ -648,6 +655,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
     // Remove existing card meshes from scene
     for (const mesh of cardMeshes.value) {
       scene.remove(mesh)
+      mesh.userData.dispose?.(scene)
       if (Array.isArray(mesh.material)) {
         mesh.material.forEach((m) => m.dispose())
       } else {
@@ -860,6 +868,7 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       const dims = store.dimensions
       const amp = dims.screenH * 0.012
       for (const mesh of meshes) {
+        if (mesh.userData.home) mesh.position.copy(mesh.userData.home)
         mesh.position.x += Math.sin(time * 1.9) * amp * 1.2
         mesh.position.y += 1.0 + Math.sin(time * 1.4 + 1.0) * amp
       }
@@ -1247,6 +1256,16 @@ export function useThreeScene(containerRef: Ref<HTMLElement | null>) {
       loadForDisplay(ids).then(() => {
         rebuildCardsOnly()
       })
+    },
+  )
+
+  // The shadowbox toggle: load the card's layers (or drop them) and rebuild the card
+  watch(
+    () => store.shadowboxShown,
+    (shown) => {
+      if (!cardLoader || store.cardDisplayMode !== 'single') return
+      if (!shown) cardLoader.releaseShadowbox()
+      loadForDisplay(store.displayCardIds).then(() => rebuildCardsOnly())
     },
   )
 

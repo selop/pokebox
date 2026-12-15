@@ -26,6 +26,8 @@ export function setCardFade(mesh: Mesh, fade: number): void {
   } else {
     ;(mesh.material as MeshBasicMaterial).opacity = fade
   }
+  // A shadowbox's layers fade with it
+  for (const child of mesh.children) if ((child as Mesh).isMesh) setCardFade(child as Mesh, fade)
 }
 
 /**

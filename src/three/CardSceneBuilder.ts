@@ -9,6 +9,8 @@ import { roomFor } from '@/data/rooms'
 import { buildFanLayout } from '@/three/FanLayoutBuilder'
 import { buildStackLayout } from '@/three/StackLayoutBuilder'
 import { buildBinder } from '@/three/BinderLayoutBuilder'
+import { buildShadowbox, shadowboxDepth } from '@/three/buildShadowbox'
+import { layersFor } from '@/data/shadowbox'
 
 type CardLoaderInstance = ReturnType<typeof useCardLoader>
 
@@ -93,6 +95,50 @@ export class CardSceneBuilder {
 
     const cardH = dims.screenH * store.singleCardSize
     const cardW = cardH * CARD_ASPECT
+
+    // The card's art in layers, standing in a deep frame (once its layers are in)
+    const assets = store.shadowboxShown ? loader.getShadowbox(store.currentSetId, id) : null
+    if (assets && tex.mask && !tex.frontOnly) {
+      const effectiveShader = this.getEffectiveShader(id)
+      const extras = this.resolveExtraTextures(loader, effectiveShader)
+      const { manifest } = assets
+      const shown = layersFor(manifest, store.isMobile)
+      const box = buildShadowbox(
+        cardH,
+        shadowboxDepth(cardH, cz, dims.boxD),
+        manifest.window,
+        shown,
+        { layers: shown.map((l) => assets.layers[manifest.layers.indexOf(l)]!), frame: assets.frame },
+        manifest.frame,
+        // Each holo layer wears the card's own holo, where its pixels are
+        (layerTex) =>
+          buildCardMesh(
+            dims,
+            layerTex,
+            tex.mask,
+            tex.foil,
+            { ...store.config, cardSize: store.singleCardSize },
+            effectiveShader,
+            extras.iriTextures,
+            extras.birthdayTextures,
+            extras.glitterTexture,
+            extras.noiseTexture,
+            // Where the holo skips a pixel it shows this "back" texture: the layer itself
+            layerTex,
+            extras.sparkleIriTextures,
+            extras.grainTexture,
+          ),
+      )
+      box.position.set(centerX, cy, cz)
+      box.rotation.y = baseRotY
+      // Where the idle float starts from each frame (no merge animator places it)
+      box.userData.home = box.position.clone()
+      scene.add(box)
+      if (scene.userData.glowMaterials) scene.userData.glowMaterials.push(...box.userData.glowMaterials)
+      meshes.push(box)
+      return meshes
+    }
+
     const zGap = dims.boxD * 0.08
     const xGap = cardW * 0.1
 

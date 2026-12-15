@@ -12,11 +12,14 @@ export function useUniformWatchers(
   cardMeshes: ShallowRef<Mesh[]>,
 ): void {
   function pushUniform(uniformName: string, val: number) {
-    for (const mesh of cardMeshes.value) {
-      const mat = mesh.material as ShaderMaterial
-      if (mat.isShaderMaterial && mat.uniforms[uniformName]) {
-        mat.uniforms[uniformName]!.value = val
-      }
+    for (const root of cardMeshes.value) {
+      // A shadowbox's holo layers are children of its frame
+      root.traverse((o) => {
+        const mat = (o as Mesh).material as ShaderMaterial | undefined
+        if (mat?.isShaderMaterial && mat.uniforms[uniformName]) {
+          mat.uniforms[uniformName]!.value = val
+        }
+      })
     }
   }
 

@@ -209,6 +209,9 @@ const hint = computed(() => {
 })
 
 // --- Slideshow (single view): the set's highlights by default, every card if Tune says so ---
+/** Labelled with what it will do, like "Dim lights". */
+const shadowboxLabel = computed(() => (store.shadowboxOn ? 'Flat card' : 'Shadowbox'))
+
 const slideshowLabel = computed(
   () =>
     `${store.isSlideshowActive ? 'Stop' : 'Play'} ${store.slideshowHighlights ? 'highlights' : 'slideshow'}`,
@@ -331,6 +334,23 @@ const slideshowLabel = computed(
           <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
         </svg>
         <span class="share-label">Share</span>
+      </button>
+
+      <button
+        v-if="store.canShadowbox"
+        class="dock-btn shadowbox-btn"
+        :aria-label="shadowboxLabel"
+        @mousedown.prevent
+        @click="store.toggleShadowbox()"
+      >
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
+          <path v-if="store.shadowboxOn" d="M5 4h14v16H5Z" />
+          <template v-else>
+            <path d="M4 7h11v13H4Z" />
+            <path d="M8 4h12v12" />
+          </template>
+        </svg>
+        <span class="share-label">{{ shadowboxLabel }}</span>
       </button>
 
       <button
@@ -743,7 +763,7 @@ button:focus-visible {
   }
 
   /* While searching, the field takes the row; the arrows and the page label come back on leaving it */
-  .dock:has(.search:focus-within) :is(.dock-prev, .dock-next, .page-label, .slideshow-btn) {
+  .dock:has(.search:focus-within) :is(.dock-prev, .dock-next, .page-label, .slideshow-btn, .shadowbox-btn) {
     display: none;
   }
 

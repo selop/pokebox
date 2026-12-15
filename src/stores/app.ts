@@ -25,6 +25,7 @@ import { CARD_CATALOG, loadSetCatalog, SET_REGISTRY } from '@/data/cardCatalog'
 import { mulberry32 } from '@/three/utils'
 import { pickHighlights } from '@/data/highlights'
 import { pageOf, viewIds, viewStart } from '@/data/binderPages'
+import { hasShadowbox } from '@/data/shadowbox'
 
 /**
  * Read URL search params to override the initial set/card selection:
@@ -41,6 +42,7 @@ export function readUrlParams(search = window.location.search) {
     view: params.get('view') === 'binder' ? ('binder' as const) : null,
     /** 0-based; null when absent or not a positive number. */
     page: Number.isFinite(page) && page >= 1 ? page - 1 : null,
+    shadowbox: params.get('shadowbox') === '1',
   }
 }
 
@@ -50,10 +52,19 @@ export function readUrlParams(search = window.location.search) {
  */
 export function writeUrlParams(
   url: URL,
-  state: { setId: string; cardId: string; mode: CardDisplayMode; page: number; inspected: string | null },
+  state: {
+    setId: string
+    cardId: string
+    mode: CardDisplayMode
+    page: number
+    inspected: string | null
+    shadowbox?: boolean
+  },
 ): URL {
   const p = url.searchParams
   p.set('set', state.setId)
+  if (state.shadowbox) p.set('shadowbox', '1')
+  else p.delete('shadowbox')
   if (state.mode === 'binder') {
     p.set('view', 'binder')
     p.set('page', String(state.page + 1))
@@ -99,7 +110,7 @@ export const useAppStore = defineStore('app', () => {
   const renderMode = ref<RenderMode>('solid')
   const currentCardId = ref(urlParams.cardId ?? STARTUP_CARD_ID)
   const cardDisplayMode = ref<CardDisplayMode>(
-    urlParams.view ?? (isMobile ? 'single' : 'fan'),
+    urlParams.view ?? (isMobile || urlParams.shadowbox ? 'single' : 'fan'),
   )
   /** First page of the binder view (spread-aligned on desktop), 0-based. */
   const binderPage = ref(urlParams.page ?? 0)
@@ -141,6 +152,8 @@ export const useAppStore = defineStore('app', () => {
   const isSlideshowActive = ref(false)
   const isDimmed = ref(false)
   const isIdleFloatActive = ref(true)
+  /** Shadowbox wanted: cards that have one show their layers in the single view. */
+  const shadowboxOn = ref(urlParams.shadowbox)
   const isPerfOverlayOpen = ref(false)
   const statusText = ref('Waiting for camera')
   /** Whether the non-blocking head-tracking / motion prompt card is shown. */
@@ -330,6 +343,17 @@ export const useAppStore = defineStore('app', () => {
     return [catalog[validIdx]!.id]
   })
 
+  /** The single view's card has shadowbox layers (the dock offers the toggle). */
+  const canShadowbox = computed(
+    () =>
+      cardDisplayMode.value === 'single' &&
+      displayCardIds.value.length === 1 &&
+      hasShadowbox(currentSetId.value, displayCardIds.value[0]!),
+  )
+  /** The card shows as a shadowbox. */
+  const shadowboxShown = computed(() => canShadowbox.value && shadowboxOn.value)
+
+
   // --- Rebuild trigger (incremented to signal watchers) ---
   const rebuildCounter = ref(0)
 
@@ -461,6 +485,10 @@ export const useAppStore = defineStore('app', () => {
     isSlideshowActive.value = !isSlideshowActive.value
   }
 
+  function toggleShadowbox() {
+    shadowboxOn.value = !shadowboxOn.value
+  }
+
   function toggleDimLights() {
     isDimmed.value = !isDimmed.value
   }
@@ -565,9 +593,10 @@ export const useAppStore = defineStore('app', () => {
     }
     // Mobile starts in single unless it was left in the binder; desktop comes back
     // in the view it was left in (a 'carousel' saved by an older build falls back
-    // to the default). A shared link's view wins; a plain card link (?set=…&card=…)
-    // opened by someone left in the binder opens the card's page and takes it out.
-    if (!urlParams.view) {
+    // to the default). A shared link's view wins (a shadowbox link opens the single
+    // view); a plain card link (?set=…&card=…) opened by someone left in the binder
+    // opens the card's page and takes it out.
+    if (!urlParams.view && !urlParams.shadowbox) {
       if (saved.cardDisplayMode === 'binder') {
         cardDisplayMode.value = 'binder'
         if (urlParams.cardId) binderOpenCardId.value = urlParams.cardId
@@ -610,6 +639,7 @@ export const useAppStore = defineStore('app', () => {
       mode: cardDisplayMode.value,
       page: binderPage.value,
       inspected: inspectedCardId.value,
+      shadowbox: shadowboxShown.value,
     }
   }
 
@@ -632,7 +662,7 @@ export const useAppStore = defineStore('app', () => {
     const saved = loadPersistedState()
     if (saved) restore(saved)
     watch(snapshot, scheduleSave, { deep: true })
-    watch([currentSetId, currentCardId, cardDisplayMode, binderPage, inspectedCardId], syncUrl, {
+    watch([currentSetId, currentCardId, cardDisplayMode, binderPage, inspectedCardId, shadowboxShown], syncUrl, {
       immediate: true,
     })
     window.addEventListener('pagehide', saveNow)
@@ -674,6 +704,9 @@ export const useAppStore = defineStore('app', () => {
     highlightIds,
     isDimmed,
     isIdleFloatActive,
+    shadowboxOn,
+    canShadowbox,
+    shadowboxShown,
     isPerfOverlayOpen,
     statusText,
     showInstructions,
@@ -707,6 +740,7 @@ export const useAppStore = defineStore('app', () => {
     toggleRenderMode,
     toggleTune,
     toggleSlideshow,
+    toggleShadowbox,
     toggleDimLights,
     togglePerfOverlay,
     toggleBoosterModal,
