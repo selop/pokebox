@@ -172,19 +172,6 @@ export interface RainbowRareConfig {
   sparkleColorShift: number
 }
 
-export interface ReverseHoloConfig {
-  shineIntensity: number
-  shineOpacity: number
-  shineColorR: number
-  shineColorG: number
-  shineColorB: number
-  specularRadius: number
-  specularPower: number
-  baseBrightness: number
-  baseContrast: number
-  baseSaturation: number
-}
-
 export interface FlatsilverReverseConfig {
   rainbowScale: number
   rainbowShift: number
@@ -290,7 +277,6 @@ export interface ShaderConfigs {
   teraShinyRare: TeraShinyRareConfig
   ultraRare: UltraRareConfig
   rainbowRare: RainbowRareConfig
-  reverseHolo: ReverseHoloConfig
   flatsilverReverse: FlatsilverReverseConfig
   masterBall: MasterBallConfig
   shinyRare: ShinyRareConfig
@@ -348,7 +334,6 @@ export type ShaderStyle =
   | 'double-rare'
   | 'ultra-rare'
   | 'rainbow-rare'
-  | 'reverse-holo'
   | 'flatsilver-reverse'
   | 'master-ball'
   | 'shiny-rare'
@@ -361,7 +346,6 @@ export type HoloType =
   | 'double-rare'
   | 'ultra-rare'
   | 'rainbow-rare'
-  | 'reverse-holo'
   | 'flatsilver-reverse'
   | 'master-ball'
   | 'shiny-rare'

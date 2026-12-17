@@ -27,15 +27,19 @@ import { pickHighlights } from '@/data/highlights'
 import { pageOf, viewIds, viewStart } from '@/data/binderPages'
 import { hasShadowbox } from '@/data/shadowbox'
 
+const TUNE_PAGES: TunePage[] = ['main', 'position', 'foil', 'graphics', 'tracking', 'about']
+
 /**
  * Read URL search params to override the initial set/card selection:
  * `?set=…&card=…`, and for the binder `view=binder&page=<n>` (1-based).
+ * `tune=<page>` is a one-shot deep link to a Tune page (never written back).
  */
 export function readUrlParams(search = window.location.search) {
   const params = new URLSearchParams(search)
   const set = params.get('set')
   const card = params.get('card')
   const page = Number.parseInt(params.get('page') ?? '', 10)
+  const tune = params.get('tune')
   return {
     setId: set && SET_REGISTRY.some((s) => s.id === set) ? set : null,
     cardId: card ?? null,
@@ -43,6 +47,7 @@ export function readUrlParams(search = window.location.search) {
     /** 0-based; null when absent or not a positive number. */
     page: Number.isFinite(page) && page >= 1 ? page - 1 : null,
     shadowbox: params.get('shadowbox') === '1',
+    tune: TUNE_PAGES.includes(tune as TunePage) ? (tune as TunePage) : null,
   }
 }
 
@@ -145,7 +150,7 @@ export const useAppStore = defineStore('app', () => {
 
   // --- UI state ---
   /** Which page of the Tune drawer is showing; null when the drawer is closed. */
-  const tunePage = ref<TunePage | null>(null)
+  const tunePage = ref<TunePage | null>(isMobile ? null : urlParams.tune)
   /** The camera preview and eye-position readout show while tracking is being fine-tuned. */
   const isPanelOpen = computed(() => tunePage.value === 'tracking')
   const isTrackingActive = ref(false)

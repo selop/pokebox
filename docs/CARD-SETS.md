@@ -96,8 +96,7 @@ The combination of `rarity.designation` and `foil.type`/`foil.mask` determines w
 | `DOUBLE_RARE` | other | any | `illustration-rare` |
 | `ILLUSTRATION_RARE` | any | any | `illustration-rare` |
 | `RARE` | `SV_HOLO` | any | `regular-holo` |
-| `RARE` | other | any | `reverse-holo` |
-| `COMMON` / `UNCOMMON` | `FLAT_SILVER` | any | `reverse-holo` |
+| `COMMON` / `UNCOMMON` / `RARE` | other | any | none (skipped from the catalog) |
 
 ## Adding a New Set
 

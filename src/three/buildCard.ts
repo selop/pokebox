@@ -22,7 +22,6 @@ import specialIllustrationRareFrag from '@/shaders/special-illustration-rare.fra
 import doubleRareFrag from '@/shaders/double-rare.frag'
 import ultraRareFrag from '@/shaders/ultra-rare.frag'
 import rainbowRareFrag from '@/shaders/rainbow-rare.frag'
-import reverseHoloFrag from '@/shaders/reverse-holo.frag'
 import flatsilverReverseFrag from '@/shaders/flatsilver-reverse.frag'
 import teraRainbowRareFrag from '@/shaders/tera-rainbow-rare.frag'
 import masterBallFrag from '@/shaders/master-ball.frag'
@@ -47,7 +46,6 @@ const FRAGMENT_SHADERS: Record<ShaderStyle, string> = {
   'double-rare': doubleRareFrag,
   'ultra-rare': ultraRareFrag,
   'rainbow-rare': rainbowRareFrag,
-  'reverse-holo': reverseHoloFrag,
   'flatsilver-reverse': flatsilverReverseFrag,
   'tera-rainbow-rare': teraRainbowRareFrag,
   'tera-shiny-rare': teraShinyRareFrag,

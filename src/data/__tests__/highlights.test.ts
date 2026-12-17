@@ -9,7 +9,7 @@ function card(id: string, holoType: HoloType): CardCatalogEntry {
 describe('pickHighlights', () => {
   it('puts the hand-picked cards first, then the showiest foils from the top of the set', () => {
     const catalog = [
-      card('001', 'reverse-holo'),
+      card('001', 'regular-holo'),
       card('050', 'regular-holo'),
       card('170', 'illustration-rare'), // hand-picked for sv3-5_en
       card('180', 'special-illustration-rare'),
@@ -22,7 +22,7 @@ describe('pickHighlights', () => {
 
   it('holds nine cards at most and works for a set without hand-picked cards', () => {
     const catalog = Array.from({ length: 30 }, (_, i) =>
-      card(String(i + 1).padStart(3, '0'), i < 20 ? 'reverse-holo' : 'ultra-rare'),
+      card(String(i + 1).padStart(3, '0'), i < 20 ? 'regular-holo' : 'ultra-rare'),
     )
     const picks = pickHighlights('sv5_en', catalog)
     expect(picks).toHaveLength(9)

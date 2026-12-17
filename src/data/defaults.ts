@@ -184,18 +184,6 @@ export const DEFAULT_CONFIG: AppConfig = {
       sparkleContrast: 0.6,
       sparkleColorShift: 3.8,
     },
-    reverseHolo: {
-      shineIntensity: 5.0,
-      shineOpacity: 1.0,
-      shineColorR: 0.76,
-      shineColorG: 0.54,
-      shineColorB: 0.59,
-      specularRadius: 0.75,
-      specularPower: 2.5,
-      baseBrightness: 0.8,
-      baseContrast: 1.7,
-      baseSaturation: 1.0,
-    },
     flatsilverReverse: {
       rainbowScale: 0.6,
       rainbowShift: 0.9,

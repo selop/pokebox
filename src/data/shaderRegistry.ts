@@ -154,18 +154,6 @@ export const SHADER_UNIFORM_REGISTRY: Partial<Record<ShaderStyle, ShaderUniformD
     { uniform: 'uSparkleContrast', configPath: 'rainbowRare.sparkleContrast' },
     { uniform: 'uSparkleColorShift', configPath: 'rainbowRare.sparkleColorShift' },
   ],
-  'reverse-holo': [
-    { uniform: 'uShineIntensity', configPath: 'reverseHolo.shineIntensity' },
-    { uniform: 'uShineOpacity', configPath: 'reverseHolo.shineOpacity' },
-    { uniform: 'uShineColorR', configPath: 'reverseHolo.shineColorR' },
-    { uniform: 'uShineColorG', configPath: 'reverseHolo.shineColorG' },
-    { uniform: 'uShineColorB', configPath: 'reverseHolo.shineColorB' },
-    { uniform: 'uSpecularRadius', configPath: 'reverseHolo.specularRadius' },
-    { uniform: 'uSpecularPower', configPath: 'reverseHolo.specularPower' },
-    { uniform: 'uBaseBrightness', configPath: 'reverseHolo.baseBrightness' },
-    { uniform: 'uBaseContrast', configPath: 'reverseHolo.baseContrast' },
-    { uniform: 'uBaseSaturation', configPath: 'reverseHolo.baseSaturation' },
-  ],
   'flatsilver-reverse': [
     { uniform: 'uRainbowScale', configPath: 'flatsilverReverse.rainbowScale' },
     { uniform: 'uRainbowShift', configPath: 'flatsilverReverse.rainbowShift' },

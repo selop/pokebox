@@ -155,6 +155,13 @@ describe('binder address bar', () => {
     expect(readUrlParams('?view=carousel&card=025')).toMatchObject({ view: null, cardId: '025' })
   })
 
+  it('reads tune only for a valid Tune page and never writes it back', () => {
+    expect(readUrlParams('?tune=foil').tune).toBe('foil')
+    expect(readUrlParams('?tune=nope').tune).toBeNull()
+    expect(readUrlParams('').tune).toBeNull()
+    expect(writeUrlParams(new URL('https://x/'), state()).searchParams.has('tune')).toBe(false)
+  })
+
   it('writes the page in the binder, the card only while one is inspected', () => {
     const url = (s: ReturnType<typeof state>) =>
       Object.fromEntries(writeUrlParams(new URL('https://x/?card=001'), s).searchParams)

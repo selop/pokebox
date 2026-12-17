@@ -21,7 +21,7 @@ describe('slideshow', () => {
     store = useAppStore()
     // Twelve cards, of which the nine highest-numbered ultra rares are the highlights
     CARD_CATALOG.value = Array.from({ length: 12 }, (_, i) =>
-      card(String(i + 1).padStart(3, '0'), i < 2 ? 'reverse-holo' : 'ultra-rare'),
+      card(String(i + 1).padStart(3, '0'), i < 2 ? 'regular-holo' : 'ultra-rare'),
     )
     store.currentSetId = 'sv5_en'
     store.cardDisplayMode = 'single'
