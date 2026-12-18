@@ -28,10 +28,10 @@ Then list the card in `SHADOWBOX_CARDS` (`src/data/shadowbox.ts`).
 
 ## Serving
 
-`public/<set>/` is not in git, so the layers travel with the other card assets. Sync them to the server with the rest:
+`public/<set>/` is not in git, so the layers travel with the other card assets. Sync the set to the server (only that set's folder, nothing deleted):
 
 ```bash
-./scripts/sync-assets.sh user@server ./pokebox-assets   # after copying public/<set>/shadowbox/ into the asset tree
+./scripts/sync-assets.sh selop@lopatkin.net sv3-5_en
 ```
 
 ## In the app

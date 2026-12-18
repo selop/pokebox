@@ -119,7 +119,7 @@ Each `CardCatalogEntry` defines texture paths and shader type (relative to `publ
 
 `useCardLoader` loads all non-empty textures in parallel with error callbacks for graceful fallback on missing files. In fan mode loading is staged (`useThreeScene.loadForDisplay`): `loadFronts()` brings in the fronts so the hand can appear, then `loadCards()` adds masks and etch foils in the background; entries are marked `frontOnly` meanwhile and `upgradeFanCardShader()` returns `false` until they are complete, so the activation holds on the plain card. `clearCache()` bumps a generation counter so loads that finish after a set switch are dropped. `buildCardMesh` uses `ShaderMaterial` when any effect texture is present (selecting the appropriate fragment shader based on `holoType`), otherwise falls back to `MeshBasicMaterial`. The texture cache is cleared when switching sets to free GPU memory.
 
-See `docs/CARD-SETS.md` for detailed documentation on the set system, JSON format, and how to add new sets.
+See `docs/CARD-SETS.md` for detailed documentation on the set system, JSON format, and how to add new sets. Releasing a set end to end follows the `add-set` skill (`.ultimate/skills/add-set/SKILL.md`), and Ultimate's **Sets** panel (`.ultimate/extensions/set-release/`) shows every set's release steps.
 
 ### Asset serving (local SSD)
 
@@ -131,8 +131,8 @@ In production, card assets are served from a local SSD mounted into the Docker c
 # Download from S3 (one-time migration, requires rclone with hetzner remote)
 ./scripts/download-s3-assets.sh ./pokebox-assets
 
-# Sync to VPS
-./scripts/sync-assets.sh user@server ./pokebox-assets
+# Sync one set to the VPS (its folder only, nothing deleted)
+./scripts/sync-assets.sh selop@lopatkin.net <setId>
 ```
 
 The Docker volume mount (`/mnt/HC_Volume_102273859/pokebox-assets:/data/assets:ro`) is read-only and compatible with the container's `read_only: true` filesystem setting.
@@ -247,7 +247,7 @@ The app is containerized with Docker (`Dockerfile` + `docker-compose.yml`):
 - Multi-stage build: Node 22 builder → Nginx Alpine serving the Vite production bundle
 - Nginx exposes `/health` (healthcheck) and `/nginx_status` (metrics scraping, Docker-internal only)
 - The app container joins an external `monitoring` Docker network
-- Watchtower label enabled for automatic image updates
+- A merge to main makes CI (`docker-publish.yml`) build and push the image; it goes live when the stack is redeployed in Portainer with "Re-pull image" on (nothing pulls it automatically). The running revision is the `org.opencontainers.image.revision` label in `docker inspect pokebox`
 - Monitoring stack (Prometheus + Grafana) lives in a separate repo (`pokebox-observability`)
 
 ## Conventions
