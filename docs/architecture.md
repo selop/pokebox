@@ -28,8 +28,8 @@ flowchart TB
             Stub["/nginx_status"]
         end
         SSD -->|"bind mount :ro"| Assets
-        Watchtower["Watchtower"] -->|auto-pulls| GHCR
-        Watchtower -->|restarts| Pokebox
+        Portainer["Portainer stack<br/><small>redeployed by hand, Re-pull image</small>"] -->|pulls| GHCR
+        Portainer -->|restarts| Pokebox
     end
 
     Browser <-->|HTTPS| Nginx

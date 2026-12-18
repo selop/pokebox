@@ -101,6 +101,8 @@ The combination of `rarity.designation` and `foil.type`/`foil.mask` determines w
 
 ## Adding a New Set
 
+The whole release, from malie's JSON to live (server sync, CI, the Portainer redeploy), is the `add-set` skill in `.ultimate/skills/add-set/SKILL.md`; Ultimate's **Sets** panel shows which steps each set has. The sections below detail the code side.
+
 ### 1. Prepare Assets
 
 Create the directory structure under `public/`:
