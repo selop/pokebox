@@ -375,4 +375,6 @@ export interface SetCardJson {
   foil?: { type: string; mask: string }
   tags?: string[]
   ext: { tcgl: { longFormID: string } }
+  /** Scans on the TCG Live CDN (not used by the app; the holo lab shows them). */
+  images?: { tcgl?: { jpg?: { front?: string } } }
 }

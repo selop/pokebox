@@ -1,0 +1,123 @@
+{
+  "DOUBLE_RARE|SUN_PILLAR|HOLO|": {
+    "status": "ok"
+  },
+  "COMMON|FLAT_SILVER|REVERSE|": {
+    "status": "ok"
+  },
+  "UNCOMMON|FLAT_SILVER|REVERSE|": {
+    "status": "ok"
+  },
+  "RARE|FLAT_SILVER|REVERSE|": {
+    "status": "ok"
+  },
+  "ILLUSTRATION_RARE|SUN_PILLAR|HOLO|": {
+    "status": "ok"
+  },
+  "COMMON|RAINBOW|ETCHED||PokeBall": {
+    "status": "missing",
+    "note": "Poké Ball pattern foil: shares the Master Ball shader, but the real card shows a repeating Poké Ball pattern."
+  },
+  "UNCOMMON|RAINBOW|ETCHED||PokeBall": {
+    "status": "missing",
+    "note": "Poké Ball pattern foil, as the commons."
+  },
+  "RARE|RAINBOW|ETCHED||PokeBall": {
+    "status": "missing",
+    "note": "Poké Ball pattern foil, as the commons."
+  },
+  "COMMON|RAINBOW|ETCHED||MasterBall": {
+    "status": "ok"
+  },
+  "UNCOMMON|RAINBOW|ETCHED||MasterBall": {
+    "status": "ok"
+  },
+  "RARE|RAINBOW|ETCHED||MasterBall": {
+    "status": "ok"
+  },
+  "DOUBLE_RARE|SV_ULTRA|ETCHED|": {
+    "status": "ok"
+  },
+  "RARE|SV_HOLO|HOLO|": {
+    "status": "ok"
+  },
+  "COMMON|RAINBOW|HOLO|": {
+    "status": "ok"
+  },
+  "PIKACHU_RARE|PIKACHU|HOLO|": {
+    "status": "missing",
+    "note": "30th Celebration Pikachu foil: borrows the regular holo."
+  },
+  "SHINY_RARE|SUN_PILLAR|ETCHED|SHINY": {
+    "status": "ok"
+  },
+  "SPECIAL_ILLUSTRATION_RARE|SV_ULTRA|ETCHED|": {
+    "status": "ok"
+  },
+  "HYPER_RARE|SV_ULTRA|ETCHED|": {
+    "status": "missing",
+    "note": "Gold hyper rare: the real card is gold foil with an etched texture, not the silvery special illustration rare look."
+  },
+  "SPECIAL_ILLUSTRATION_RARE|SV_ULTRA|ETCHED|MEGA_EVOLUTION": {
+    "status": "missing",
+    "note": "Mega Evolution special illustration rare: borrows the plain special illustration rare."
+  },
+  "HYPER_RARE|SV_ULTRA_SCODIX|ETCHED|": {
+    "status": "missing",
+    "note": "Gold hyper rare with Scodix (raised, textured) varnish."
+  },
+  "HYPER_RARE|SV_ULTRA_SCODIX|ETCHED|TERA": {
+    "status": "missing",
+    "note": "Gold Tera hyper rare with Scodix varnish."
+  },
+  "MEGA_HYPER_RARE|ULTRA_GOLD_RAINBOW|COLD_FOIL_ETCHED|MEGA_EVOLUTION": {
+    "status": "missing",
+    "note": "Mega hyper rare: gold-rainbow cold foil."
+  },
+  "SPECIAL_ILLUSTRATION_RARE|SV_ULTRA|ETCHED|SHINY": {
+    "status": "missing",
+    "note": "Shiny special illustration rare (no Tera tag): borrows the plain special illustration rare."
+  },
+  "FUTURISTIC_RARE|SV_ULTRA|ETCHED|": {
+    "status": "missing",
+    "note": "30th Celebration futuristic rare: borrows the special illustration rare."
+  },
+  "DOUBLE_RARE|SV_ULTRA|ETCHED|TERA": {
+    "status": "ok"
+  },
+  "SPECIAL_ILLUSTRATION_RARE|SV_ULTRA|ETCHED|TERA": {
+    "status": "ok"
+  },
+  "DOUBLE_RARE|SV_ULTRA|ETCHED|MEGA_EVOLUTION": {
+    "status": "ok"
+  },
+  "MEGA_ATTACK_RARE|SV_ULTRA|ETCHED|MEGA_EVOLUTION": {
+    "status": "ok"
+  },
+  "SPECIAL_ILLUSTRATION_RARE|SV_ULTRA|ETCHED|SHINY+TERA": {
+    "status": "ok"
+  },
+  "ULTRA_RARE|SUN_PILLAR|ETCHED|": {
+    "status": "ok"
+  },
+  "ACE_SPEC_RARE|ACE_FOIL|ETCHED|": {
+    "status": "missing",
+    "note": "ACE SPEC foil: borrows the ultra rare."
+  },
+  "SHINY_ULTRA_RARE|SUN_PILLAR|ETCHED|SHINY": {
+    "status": "missing",
+    "note": "Shiny ultra rare: borrows the ultra rare."
+  },
+  "SHINY_ULTRA_RARE|SUN_PILLAR|ETCHED|SHINY+TERA": {
+    "status": "missing",
+    "note": "Shiny Tera ultra rare: borrows the ultra rare."
+  },
+  "ULTRA_RARE|SV_ULTRA|ETCHED|TERA": {
+    "status": "missing",
+    "note": "Tera ultra rare: borrows the ultra rare; Tera double rares get tera-rainbow-rare."
+  },
+  "ULTRA_RARE|SV_ULTRA|ETCHED|MEGA_EVOLUTION": {
+    "status": "missing",
+    "note": "Mega Evolution ultra rare: borrows the ultra rare."
+  }
+}

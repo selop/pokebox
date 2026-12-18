@@ -153,6 +153,7 @@ describe('binder address bar', () => {
     expect(readUrlParams('?view=binder&page=0')).toMatchObject({ view: 'binder', page: null })
     expect(readUrlParams('?view=binder&page=x')).toMatchObject({ page: null })
     expect(readUrlParams('?view=carousel&card=025')).toMatchObject({ view: null, cardId: '025' })
+    expect(readUrlParams('?view=single&card=025')).toMatchObject({ view: 'single', cardId: '025' })
   })
 
   it('reads tune only for a valid Tune page and never writes it back', () => {

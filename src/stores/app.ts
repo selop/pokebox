@@ -31,7 +31,8 @@ const TUNE_PAGES: TunePage[] = ['main', 'position', 'foil', 'graphics', 'trackin
 
 /**
  * Read URL search params to override the initial set/card selection:
- * `?set=…&card=…`, and for the binder `view=binder&page=<n>` (1-based).
+ * `?set=…&card=…`, `view=single` for that card alone, and for the binder
+ * `view=binder&page=<n>` (1-based).
  * `tune=<page>` is a one-shot deep link to a Tune page (never written back).
  */
 export function readUrlParams(search = window.location.search) {
@@ -43,7 +44,7 @@ export function readUrlParams(search = window.location.search) {
   return {
     setId: set && SET_REGISTRY.some((s) => s.id === set) ? set : null,
     cardId: card ?? null,
-    view: params.get('view') === 'binder' ? ('binder' as const) : null,
+    view: (['binder', 'single'] as const).find((v) => v === params.get('view')) ?? null,
     /** 0-based; null when absent or not a positive number. */
     page: Number.isFinite(page) && page >= 1 ? page - 1 : null,
     shadowbox: params.get('shadowbox') === '1',
