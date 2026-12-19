@@ -27,6 +27,7 @@ import teraRainbowRareFrag from '@/shaders/tera-rainbow-rare.frag'
 import masterBallFrag from '@/shaders/master-ball.frag'
 import teraShinyRareFrag from '@/shaders/tera-shiny-rare.frag'
 import shinyRareFrag from '@/shaders/shiny-rare.frag'
+import goldFoilFrag from '@/shaders/gold-foil.frag'
 
 export const CARD_ASPECT = 733 / 1024 // width / height
 
@@ -51,6 +52,7 @@ const FRAGMENT_SHADERS: Record<ShaderStyle, string> = {
   'tera-shiny-rare': teraShinyRareFrag,
   'master-ball': masterBallFrag,
   'shiny-rare': shinyRareFrag,
+  'gold-foil': goldFoilFrag,
 }
 
 /** Build style-specific uniform values from the registry + config. */

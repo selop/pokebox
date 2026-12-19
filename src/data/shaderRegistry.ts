@@ -241,6 +241,23 @@ export const SHADER_UNIFORM_REGISTRY: Partial<Record<ShaderStyle, ShaderUniformD
     { uniform: 'uShine1Saturation', configPath: 'shinyRare.shine1Saturation' },
     { uniform: 'uShine2Opacity', configPath: 'shinyRare.shine2Opacity' },
   ],
+  'gold-foil': [
+    { uniform: 'uGoldDepth', configPath: 'goldFoil.goldDepth' },
+    { uniform: 'uGoldWarmth', configPath: 'goldFoil.goldWarmth' },
+    { uniform: 'uAmbient', configPath: 'goldFoil.ambient' },
+    { uniform: 'uEtchDepth', configPath: 'goldFoil.etchDepth' },
+    { uniform: 'uReliefStrength', configPath: 'goldFoil.reliefStrength' },
+    { uniform: 'uReliefShading', configPath: 'goldFoil.reliefShading' },
+    { uniform: 'uSpecIntensity', configPath: 'goldFoil.specIntensity' },
+    { uniform: 'uSpecRadius', configPath: 'goldFoil.specRadius' },
+    { uniform: 'uSpecSharpness', configPath: 'goldFoil.specSharpness' },
+    { uniform: 'uRainbowScale', configPath: 'goldFoil.rainbowScale' },
+    { uniform: 'uRainbowShift', configPath: 'goldFoil.rainbowShift' },
+    { uniform: 'uRainbowOpacity', configPath: 'goldFoil.rainbowOpacity' },
+    { uniform: 'uRainbowSaturation', configPath: 'goldFoil.rainbowSaturation' },
+    { uniform: 'uBaseBrightness', configPath: 'goldFoil.baseBrightness' },
+    { uniform: 'uBaseContrast', configPath: 'goldFoil.baseContrast' },
+  ],
 }
 
 /** Resolve a dot-path like 'illustrationRare.barAngle' against a ShaderConfigs object. */

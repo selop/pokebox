@@ -35,7 +35,7 @@ describe('asset integrity — texture files match set JSON', () => {
         const best = pickBestFoilEntry(group)
         const jsonPrefix = extractPrefix(best.ext.tcgl.longFormID)
         const maskPrefix = jsonPrefix === 'sph' ? 'mph' : jsonPrefix
-        const isEtched = best.foil!.mask === 'ETCHED'
+        const isEtched = best.foil!.mask === 'ETCHED' || best.foil!.mask === 'COLD_FOIL_ETCHED'
 
         const frontPath = `${setDef.id}/fronts/${cardNum}_front_2x.webp`
         const maskPath = `${setDef.id}/holo-masks/${setDef.id}_${cardNum}_${maskPrefix}.foil_up.webp`

@@ -1,5 +1,5 @@
-import { describe, it, expect } from 'vitest'
-import { mapHoloType, extractPrefix, pickBestFoilEntry } from '../cardCatalog'
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { mapHoloType, extractPrefix, pickBestFoilEntry, loadSetCatalog } from '../cardCatalog'
 import type { SetCardJson } from '@/types'
 
 // ---------------------------------------------------------------------------
@@ -21,6 +21,12 @@ describe('mapHoloType', () => {
     expect(mapHoloType('SPECIAL_ILLUSTRATION_RARE', 'SV_ULTRA', 'HOLO')).toBe(
       'special-illustration-rare',
     )
+  })
+
+  it('returns gold-foil for the gold Mega Hyper Rare', () => {
+    expect(
+      mapHoloType('MEGA_HYPER_RARE', 'ULTRA_GOLD_RAINBOW', 'COLD_FOIL_ETCHED', ['MEGA_EVOLUTION']),
+    ).toBe('gold-foil')
   })
 
   it('returns special-illustration-rare for HYPER_RARE', () => {
@@ -144,5 +150,31 @@ describe('pickBestFoilEntry', () => {
   it('works with single entry', () => {
     const entries = [makeEntry('FLAT_SILVER')]
     expect(pickBestFoilEntry(entries).foil!.type).toBe('FLAT_SILVER')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// loadSetCatalog
+// ---------------------------------------------------------------------------
+describe('loadSetCatalog', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('gives a cold-foil etched card its etch foil', async () => {
+    const card = {
+      name: 'Mega Charizard Y ex',
+      collector_number: { numerator: '294' },
+      rarity: { designation: 'MEGA_HYPER_RARE' },
+      foil: { type: 'ULTRA_GOLD_RAINBOW', mask: 'COLD_FOIL_ETCHED' },
+      tags: ['MEGA_EVOLUTION'],
+      ext: {
+        tcgl: {
+          longFormID: 'MegaCharizardYex_me2-5_294_std_MegaHyperRare_SvUltraGoldRainbow_ColdFoilEtched',
+        },
+      },
+    }
+    vi.stubGlobal('fetch', vi.fn(async () => ({ json: async () => [card] })))
+    const [entry] = await loadSetCatalog('me2-5_en')
+    expect(entry!.holoType).toBe('gold-foil')
+    expect(entry!.foil).toContain('me2-5_en/etch-foils/me2-5_en_294_std.etch_up.webp')
   })
 })

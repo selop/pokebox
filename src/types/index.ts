@@ -262,6 +262,24 @@ export interface ShinyRareConfig {
   shine2Opacity: number
 }
 
+export interface GoldFoilConfig {
+  goldDepth: number
+  goldWarmth: number
+  ambient: number
+  etchDepth: number
+  reliefStrength: number
+  reliefShading: number
+  specIntensity: number
+  specRadius: number
+  specSharpness: number
+  rainbowScale: number
+  rainbowShift: number
+  rainbowOpacity: number
+  rainbowSaturation: number
+  baseBrightness: number
+  baseContrast: number
+}
+
 export interface TeraShinyRareConfig extends TeraRainbowRareConfig {
   mosaicScale: number
   mosaicIntensity: number
@@ -280,6 +298,7 @@ export interface ShaderConfigs {
   flatsilverReverse: FlatsilverReverseConfig
   masterBall: MasterBallConfig
   shinyRare: ShinyRareConfig
+  goldFoil: GoldFoilConfig
 }
 
 export interface AppConfig extends SceneConfig {
@@ -337,6 +356,7 @@ export type ShaderStyle =
   | 'flatsilver-reverse'
   | 'master-ball'
   | 'shiny-rare'
+  | 'gold-foil'
 export type HoloType =
   | 'illustration-rare'
   | 'regular-holo'
@@ -349,6 +369,7 @@ export type HoloType =
   | 'flatsilver-reverse'
   | 'master-ball'
   | 'shiny-rare'
+  | 'gold-foil'
 
 export interface DerivedDimensions {
   screenW: number

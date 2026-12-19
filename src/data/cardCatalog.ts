@@ -56,6 +56,8 @@ export function mapHoloType(
     case 'MEGA_ATTACK_RARE':
       return 'tera-rainbow-rare'
     case 'MEGA_HYPER_RARE':
+      if (foilType === 'ULTRA_GOLD_RAINBOW') return 'gold-foil'
+      return 'special-illustration-rare'
     case 'FUTURISTIC_RARE':
       return 'special-illustration-rare'
     case 'ULTRA_RARE':
@@ -146,7 +148,7 @@ export async function loadSetCatalog(setId: string): Promise<CardCatalogEntry[]>
       const designation = best.rarity.designation
       const foilType = best.foil!.type
       const foilMask = best.foil!.mask
-      const isEtched = foilMask === 'ETCHED'
+      const isEtched = foilMask === 'ETCHED' || foilMask === 'COLD_FOIL_ETCHED'
       const holoType = mapHoloType(designation, foilType, foilMask, best.tags)
 
       // Skip cards with unmapped foil/rarity combinations

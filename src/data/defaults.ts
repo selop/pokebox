@@ -271,6 +271,23 @@ export const DEFAULT_CONFIG: AppConfig = {
       baseBrightness: 1.0,
       baseContrast: 1.2,
     },
+    goldFoil: {
+      goldDepth: 1.0,
+      goldWarmth: 0.3,
+      ambient: 0.62,
+      etchDepth: 0.6,
+      reliefStrength: 6.0,
+      reliefShading: 0.35,
+      specIntensity: 0.9,
+      specRadius: 0.45,
+      specSharpness: 6.0,
+      rainbowScale: 1.3,
+      rainbowShift: 2.5,
+      rainbowOpacity: 0.55,
+      rainbowSaturation: 1.6,
+      baseBrightness: 1.05,
+      baseContrast: 1.05,
+    },
   },
 }
 
