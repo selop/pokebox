@@ -148,7 +148,7 @@ function status(root: string, remoteNow?: Remote): Status {
     rarities: knownRarities(catalog),
   }
   // Set folders on disk that aren't registered yet (Phantasmal Flames, me2_en, today) are half-done releases.
-  const onDisk = readdirSync(join(root, 'public')).filter((name) => /_en$/.test(name))
+  const onDisk = readdirSync(join(root, 'public')).filter((name) => name.endsWith('_en'))
   const ids = [...sets.map((s) => s.id), ...onDisk.filter((id) => !sets.some((s) => s.id === id))]
   const rows = ids.map((id): SetRow => {
     const row = localRow(root, id, { ...source, registered: sets.find((s) => s.id === id) })

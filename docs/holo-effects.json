@@ -71,8 +71,9 @@
     "note": "Gold Tera hyper rare with Scodix varnish."
   },
   "MEGA_HYPER_RARE|ULTRA_GOLD_RAINBOW|COLD_FOIL_ETCHED|MEGA_EVOLUTION": {
-    "status": "missing",
-    "note": "Mega hyper rare: gold-rainbow cold foil."
+    "status": "done",
+    "note": "Mega hyper rare: gold-rainbow cold foil. gold-foil shader: the printed yellow re-shaded as gold metal, the etch lit as relief, a rainbow sheen sliding with the eye.",
+    "reference": "https://www.youtube.com/shorts/DXb-S0g6Bjg"
   },
   "SPECIAL_ILLUSTRATION_RARE|SV_ULTRA|ETCHED|SHINY": {
     "status": "missing",

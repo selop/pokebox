@@ -28,6 +28,7 @@ const HIGHLIGHT_COUNT = 9
 /** Showiest foils first; anything not listed ranks last. */
 const FOIL_RANK: HoloType[] = [
   'special-illustration-rare',
+  'gold-foil',
   'tera-shiny-rare',
   'tera-rainbow-rare',
   'ultra-rare',

@@ -43,6 +43,7 @@ Pokebox is a Vue 3 + Three.js app that creates a parallax "window into a box" ef
    - **Tera Rainbow Rare** (`tera-rainbow-rare.frag`): Rainbow holo overlay + metallic sparkle spotlight + dual etch sparkle layers, for Tera-tagged special illustration rares
    - **Flatsilver Reverse** (`flatsilver-reverse.frag`): Inverted-mask flat silver rainbow sheen over card border/text areas (outside artwork window) with pointer-responsive spotlight, for FLAT_SILVER+REVERSE common/uncommon reverse holos
    - **Master Ball** (`master-ball.frag`): Etch foil composite on card base for RAINBOW+ETCHED masterball holo cards
+   - **Gold Foil** (`gold-foil.frag`): Gold Mega Hyper Rares (`ULTRA_GOLD_RAINBOW` cold foil): the printed yellow re-shaded as gold metal under a highlight that follows the eye, the etch foil lit as relief (a normal from its slope, glints on the ridges, darker grooves), and a luminosity-matched rainbow sheen that slides with tilt; a soft shoulder keeps it from blowing out. `COLD_FOIL_ETCHED` counts as etched in `loadSetCatalog`, so these cards load their etch foil
    - Shared GLSL functions live in `src/shaders/common/` and are included via `#include` (resolved by `vite-plugin-glsl`):
      - `common/blend.glsl` — blend modes (overlay, screen, color-dodge, hard-light, etc.)
      - `common/filters.glsl` — adjustBrightness, adjustContrast, adjustSaturate
@@ -80,7 +81,8 @@ Cards are assigned a `holoType` automatically by `mapHoloType()` in `cardCatalog
 | `SHINY_ULTRA_RARE` | any | `ultra-rare` |
 | `SPECIAL_ILLUSTRATION_RARE` | `TERA` + `SHINY` tags | `tera-shiny-rare` |
 | `SPECIAL_ILLUSTRATION_RARE` | `TERA` tag | `tera-rainbow-rare` |
-| `SPECIAL_ILLUSTRATION_RARE` / `HYPER_RARE` / `MEGA_HYPER_RARE` / `FUTURISTIC_RARE` | any | `special-illustration-rare` |
+| `MEGA_HYPER_RARE` | `ULTRA_GOLD_RAINBOW` | `gold-foil` |
+| `SPECIAL_ILLUSTRATION_RARE` / `HYPER_RARE` / `MEGA_HYPER_RARE` (other) / `FUTURISTIC_RARE` | any | `special-illustration-rare` |
 | `MEGA_ATTACK_RARE` | any | `tera-rainbow-rare` |
 | `ULTRA_RARE` / `ACE_SPEC_RARE` | any | `ultra-rare` |
 | `DOUBLE_RARE` | `TERA` or `MEGA_EVOLUTION` tag | `tera-rainbow-rare` |
