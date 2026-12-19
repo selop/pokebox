@@ -55,8 +55,9 @@
     "status": "ok"
   },
   "HYPER_RARE|SV_ULTRA|ETCHED|": {
-    "status": "missing",
-    "note": "Gold hyper rare: the real card is gold foil with an etched texture, not the silvery special illustration rare look."
+    "status": "done",
+    "note": "Gold hyper rare: gold-hyper-rare shader. The print's own gold (picked by hue, not the mask) re-shaded as gold metal with the etch lit as relief, as in gold-foil; the full-colour art keeps its colours and only glints on its etched ridges.",
+    "reference": "https://www.youtube.com/shorts/453yeDpqqNk"
   },
   "SPECIAL_ILLUSTRATION_RARE|SV_ULTRA|ETCHED|MEGA_EVOLUTION": {
     "status": "missing",
@@ -64,11 +65,11 @@
   },
   "HYPER_RARE|SV_ULTRA_SCODIX|ETCHED|": {
     "status": "missing",
-    "note": "Gold hyper rare with Scodix (raised, textured) varnish."
+    "note": "Gold hyper rare with Scodix (raised, textured) varnish. Shares gold-hyper-rare; the Scodix texture shows through its etch map, the raised varnish itself is not modelled."
   },
   "HYPER_RARE|SV_ULTRA_SCODIX|ETCHED|TERA": {
     "status": "missing",
-    "note": "Gold Tera hyper rare with Scodix varnish."
+    "note": "Gold Tera hyper rare with Scodix varnish. Shares gold-hyper-rare; the Scodix texture shows through its etch map, the raised varnish itself is not modelled."
   },
   "MEGA_HYPER_RARE|ULTRA_GOLD_RAINBOW|COLD_FOIL_ETCHED|MEGA_EVOLUTION": {
     "status": "done",

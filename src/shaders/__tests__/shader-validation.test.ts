@@ -11,6 +11,7 @@ import masterBallFrag from '../master-ball.frag'
 import teraShinyRareFrag from '../tera-shiny-rare.frag'
 import shinyRareFrag from '../shiny-rare.frag'
 import goldFoilFrag from '../gold-foil.frag'
+import goldHyperRareFrag from '../gold-hyper-rare.frag'
 import activationFrag from '../activation.frag'
 
 /**
@@ -31,6 +32,7 @@ describe('Shader Static Validation', () => {
     'master-ball': masterBallFrag,
     'shiny-rare': shinyRareFrag,
     'gold-foil': goldFoilFrag,
+    'gold-hyper-rare': goldHyperRareFrag,
     'activation': activationFrag,
   }
 

@@ -33,6 +33,11 @@ describe('mapHoloType', () => {
     expect(mapHoloType('HYPER_RARE', 'SV_ULTRA', 'HOLO')).toBe('special-illustration-rare')
   })
 
+  it('returns gold-hyper-rare for the etched gold Hyper Rares, Scodix ones included', () => {
+    expect(mapHoloType('HYPER_RARE', 'SV_ULTRA', 'ETCHED')).toBe('gold-hyper-rare')
+    expect(mapHoloType('HYPER_RARE', 'SV_ULTRA_SCODIX', 'ETCHED', ['TERA'])).toBe('gold-hyper-rare')
+  })
+
   it('returns ultra-rare for ULTRA_RARE', () => {
     expect(mapHoloType('ULTRA_RARE', 'SV_ULTRA', 'HOLO')).toBe('ultra-rare')
   })

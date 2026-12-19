@@ -40,12 +40,7 @@ varying vec2 vUv;
 #include "common/blend.glsl"
 #include "common/filters.glsl"
 #include "common/rainbow.glsl"
-
-const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
-
-float etchAt(vec2 uv) {
-    return texture2D(uFoilTex, uv).r;
-}
+#include "common/gold-metal.glsl"
 
 void main() {
     vec2 uv = vUv;
@@ -58,7 +53,7 @@ void main() {
     }
 
     float mask = texture2D(uMaskTex, uv).r;
-    float etch = uHasFoil > 0.5 ? etchAt(uv) : 0.5;
+    float etch = uHasFoil > 0.5 ? texture2D(uFoilTex, uv).r : 0.5;
     // The mask is grey (~0.7) over the art and white on the frame;
     // black under the ink (text, symbols), which stays as printed.
     float metal = smoothstep(0.2, 0.6, mask) * uCardOpacity;
@@ -69,53 +64,19 @@ void main() {
     }
 
     vec3 base = cardColor.rgb;
-    float lum = dot(base, LUMA);
 
-    // ── Gold body: the printed yellow re-shaded as metal ─────────
-    vec3 goldDark = mix(vec3(0.36, 0.26, 0.04), vec3(0.40, 0.20, 0.02), uGoldWarmth);
-    vec3 goldMid = mix(vec3(0.96, 0.80, 0.24), vec3(0.96, 0.64, 0.12), uGoldWarmth);
-    vec3 goldLight = mix(vec3(1.00, 0.96, 0.70), vec3(1.00, 0.88, 0.50), uGoldWarmth);
-    vec3 body = mix(base, mix(goldDark, goldMid, smoothstep(0.05, 0.85, lum)), uGoldDepth);
-    // Etch grooves (dark in the etch map) are matte and darker: they
-    // draw the art's line work into the metal.
+    // The printed yellow re-shaded as metal; etch grooves (dark in the
+    // etch map) are matte and darker, drawing the line work into it.
+    vec3 body = goldBody(base, uGoldWarmth, uGoldDepth);
     body *= mix(1.0, 0.55 + 0.45 * etch, uEtchDepth * uHasFoil);
 
-    // ── Etch relief: a normal from the etch map's slope ─────────
-    vec2 px = vec2(1.0 / 1466.0, 1.0 / 2048.0); // the etch maps' texel
-    float ex = etchAt(uv + vec2(px.x, 0.0)) - etchAt(uv - vec2(px.x, 0.0));
-    float ey = etchAt(uv + vec2(0.0, px.y)) - etchAt(uv - vec2(0.0, px.y));
-    vec3 n = normalize(vec3(-ex * uReliefStrength, -ey * uReliefStrength, 1.0) * vec3(uHasFoil, uHasFoil, 1.0));
-
-    // Light comes from where the eye is: the highlight sits under the
-    // pointer, and the tilt leans every facet towards or away from it.
-    vec2 toLight = uPointer - uv;
-    vec3 L = normalize(vec3(toLight * 1.6 + (uBackground - 0.5) * 2.0, 1.0));
-    float facing = max(dot(n, L), 0.0);
-    float shade = mix(1.0, facing, uReliefShading);
-
-    float d = length(toLight);
-    float spot = exp(-(d * d) / max(uSpecRadius * uSpecRadius, 0.001));
-    // Ridges turned to the light glint inside the highlight.
-    float glint = pow(facing, uSpecSharpness) * spot;
-
-    vec3 lit = body * (uAmbient + (1.0 - uAmbient) * spot) * shade;
-    lit += goldLight * (spot * 0.35 + glint * 0.65) * uSpecIntensity * mix(0.6, 1.0, etch);
-
-    // ── Rainbow sheen: colour without extra light ────────────────
-    float t = (uv.x * 0.6 + uv.y) * uRainbowScale
-        + (uBackground.x + uBackground.y - 1.0) * uRainbowShift
-        + etch * 0.35;
-    vec3 rainbow = adjustSaturate(sunpillarGradient(t), uRainbowSaturation);
-    float litLum = dot(lit, LUMA);
-    // Same brightness as the metal, capped so blues stay blue instead of clipping white.
-    vec3 tinted = rainbow * min(litLum / max(dot(rainbow, LUMA), 0.001), 1.15);
-    float sheen = uRainbowOpacity * mix(0.35, 1.0, spot) * mix(0.4, 1.0, etch * uHasFoil + (1.0 - uHasFoil));
-    lit = mix(lit, tinted, clamp(sheen, 0.0, 1.0));
-
-    // ── Grade and a soft shoulder so highlights roll off ─────────
-    lit = adjustContrast(adjustBrightness(lit, uBaseBrightness), uBaseContrast);
-    vec3 over = max(lit - 0.75, 0.0);
-    lit = max(min(lit, 0.75) + over / (1.0 + over * 2.0), 0.0);
+    vec3 n = etchNormal(uFoilTex, uv, uReliefStrength, uHasFoil);
+    float spot = goldSpot(uv, uPointer, uSpecRadius);
+    vec3 lit = goldLit(body, n, uv, uPointer, uBackground, spot, etch,
+                       uGoldWarmth, uAmbient, uReliefShading, uSpecIntensity, uSpecSharpness);
+    lit = goldSheen(lit, uv, uBackground, etch, uHasFoil, spot,
+                    uRainbowScale, uRainbowShift, uRainbowOpacity, uRainbowSaturation);
+    lit = goldGrade(lit, uBaseBrightness, uBaseContrast);
 
     vec3 result = mix(base, lit, metal);
     gl_FragColor = vec4(clamp(result, 0.0, 1.0), cardColor.a * uFade);

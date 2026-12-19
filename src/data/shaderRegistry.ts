@@ -258,6 +258,25 @@ export const SHADER_UNIFORM_REGISTRY: Partial<Record<ShaderStyle, ShaderUniformD
     { uniform: 'uBaseBrightness', configPath: 'goldFoil.baseBrightness' },
     { uniform: 'uBaseContrast', configPath: 'goldFoil.baseContrast' },
   ],
+  'gold-hyper-rare': [
+    { uniform: 'uGoldDepth', configPath: 'goldHyperRare.goldDepth' },
+    { uniform: 'uGoldWarmth', configPath: 'goldHyperRare.goldWarmth' },
+    { uniform: 'uPaleGold', configPath: 'goldHyperRare.paleGold' },
+    { uniform: 'uAmbient', configPath: 'goldHyperRare.ambient' },
+    { uniform: 'uEtchDepth', configPath: 'goldHyperRare.etchDepth' },
+    { uniform: 'uReliefStrength', configPath: 'goldHyperRare.reliefStrength' },
+    { uniform: 'uReliefShading', configPath: 'goldHyperRare.reliefShading' },
+    { uniform: 'uSpecIntensity', configPath: 'goldHyperRare.specIntensity' },
+    { uniform: 'uSpecRadius', configPath: 'goldHyperRare.specRadius' },
+    { uniform: 'uSpecSharpness', configPath: 'goldHyperRare.specSharpness' },
+    { uniform: 'uArtShine', configPath: 'goldHyperRare.artShine' },
+    { uniform: 'uRainbowScale', configPath: 'goldHyperRare.rainbowScale' },
+    { uniform: 'uRainbowShift', configPath: 'goldHyperRare.rainbowShift' },
+    { uniform: 'uRainbowOpacity', configPath: 'goldHyperRare.rainbowOpacity' },
+    { uniform: 'uRainbowSaturation', configPath: 'goldHyperRare.rainbowSaturation' },
+    { uniform: 'uBaseBrightness', configPath: 'goldHyperRare.baseBrightness' },
+    { uniform: 'uBaseContrast', configPath: 'goldHyperRare.baseContrast' },
+  ],
 }
 
 /** Resolve a dot-path like 'illustrationRare.barAngle' against a ShaderConfigs object. */

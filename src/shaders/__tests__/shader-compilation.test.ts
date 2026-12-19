@@ -13,6 +13,7 @@ import masterBallFrag from '../master-ball.frag'
 import teraShinyRareFrag from '../tera-shiny-rare.frag'
 import shinyRareFrag from '../shiny-rare.frag'
 import goldFoilFrag from '../gold-foil.frag'
+import goldHyperRareFrag from '../gold-hyper-rare.frag'
 import activationFrag from '../activation.frag'
 
 describe('Shader Compilation', () => {
@@ -289,6 +290,27 @@ describe('Shader Compilation', () => {
     'uSpecIntensity',
     'uSpecRadius',
     'uSpecSharpness',
+    'uRainbowScale',
+    'uRainbowShift',
+    'uRainbowOpacity',
+    'uRainbowSaturation',
+    'uBaseBrightness',
+    'uBaseContrast',
+  ])
+
+  testShaderCompilation('gold-hyper-rare', goldHyperRareFrag, [
+    'uHasFoil',
+    'uGoldDepth',
+    'uGoldWarmth',
+    'uPaleGold',
+    'uAmbient',
+    'uEtchDepth',
+    'uReliefStrength',
+    'uReliefShading',
+    'uSpecIntensity',
+    'uSpecRadius',
+    'uSpecSharpness',
+    'uArtShine',
     'uRainbowScale',
     'uRainbowShift',
     'uRainbowOpacity',

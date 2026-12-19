@@ -280,6 +280,11 @@ export interface GoldFoilConfig {
   baseContrast: number
 }
 
+export interface GoldHyperRareConfig extends GoldFoilConfig {
+  paleGold: number
+  artShine: number
+}
+
 export interface TeraShinyRareConfig extends TeraRainbowRareConfig {
   mosaicScale: number
   mosaicIntensity: number
@@ -299,6 +304,7 @@ export interface ShaderConfigs {
   masterBall: MasterBallConfig
   shinyRare: ShinyRareConfig
   goldFoil: GoldFoilConfig
+  goldHyperRare: GoldHyperRareConfig
 }
 
 export interface AppConfig extends SceneConfig {
@@ -357,6 +363,7 @@ export type ShaderStyle =
   | 'master-ball'
   | 'shiny-rare'
   | 'gold-foil'
+  | 'gold-hyper-rare'
 export type HoloType =
   | 'illustration-rare'
   | 'regular-holo'
@@ -370,6 +377,7 @@ export type HoloType =
   | 'master-ball'
   | 'shiny-rare'
   | 'gold-foil'
+  | 'gold-hyper-rare'
 
 export interface DerivedDimensions {
   screenW: number

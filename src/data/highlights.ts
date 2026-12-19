@@ -29,6 +29,7 @@ const HIGHLIGHT_COUNT = 9
 const FOIL_RANK: HoloType[] = [
   'special-illustration-rare',
   'gold-foil',
+  'gold-hyper-rare',
   'tera-shiny-rare',
   'tera-rainbow-rare',
   'ultra-rare',

@@ -72,6 +72,7 @@ export function mapHoloType(
     case 'ILLUSTRATION_RARE':
       return 'illustration-rare'
     case 'HYPER_RARE':
+      if (foilType?.startsWith('SV_ULTRA') && foilMask === 'ETCHED') return 'gold-hyper-rare'
       return 'special-illustration-rare'
     case 'ACE_SPEC_RARE':
       return 'ultra-rare'

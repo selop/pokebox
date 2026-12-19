@@ -44,11 +44,13 @@ Pokebox is a Vue 3 + Three.js app that creates a parallax "window into a box" ef
    - **Flatsilver Reverse** (`flatsilver-reverse.frag`): Inverted-mask flat silver rainbow sheen over card border/text areas (outside artwork window) with pointer-responsive spotlight, for FLAT_SILVER+REVERSE common/uncommon reverse holos
    - **Master Ball** (`master-ball.frag`): Etch foil composite on card base for RAINBOW+ETCHED masterball holo cards
    - **Gold Foil** (`gold-foil.frag`): Gold Mega Hyper Rares (`ULTRA_GOLD_RAINBOW` cold foil): the printed yellow re-shaded as gold metal under a highlight that follows the eye, the etch foil lit as relief (a normal from its slope, glints on the ridges, darker grooves), and a luminosity-matched rainbow sheen that slides with tilt; a soft shoulder keeps it from blowing out. `COLD_FOIL_ETCHED` counts as etched in `loadSetCatalog`, so these cards load their etch foil
+   - **Gold Hyper Rare** (`gold-hyper-rare.frag`): the Scarlet & Violet gold Hyper Rares (`SV_ULTRA` / `SV_ULTRA_SCODIX` + `ETCHED`): only what the print shows as gold (picked by hue in `goldness()`, since the holo mask is strongest on the art) becomes gold metal with the gold-foil lighting, while the full-colour art keeps its colours and only glints on its etched ridges
    - Shared GLSL functions live in `src/shaders/common/` and are included via `#include` (resolved by `vite-plugin-glsl`):
      - `common/blend.glsl` — blend modes (overlay, screen, color-dodge, hard-light, etc.)
      - `common/filters.glsl` — adjustBrightness, adjustContrast, adjustSaturate
      - `common/rainbow.glsl` — getSunColor, sunpillarGradient (6-hue rainbow palette)
      - `common/base-adjust.glsl` — unified brightness/contrast/saturation adjustment helper
+     - `common/gold-metal.glsl` — gold body, etch-relief normal, eye-following highlight with ridge glints, rainbow sheen and a soft-shoulder grade (gold-foil, gold-hyper-rare)
      - `common/holo-shine.glsl` — classic TCG holo shine with mask-driven rainbow overlay at configurable angles
    - All holo types use the same base uniforms and are masked by grayscale textures (`uMaskTex`, `uFoilTex`)
    - Special illustration rare, ultra rare, and rainbow rare use iridescent textures loaded from `public/img/151/iri-{7,8,9}.webp`
@@ -82,7 +84,8 @@ Cards are assigned a `holoType` automatically by `mapHoloType()` in `cardCatalog
 | `SPECIAL_ILLUSTRATION_RARE` | `TERA` + `SHINY` tags | `tera-shiny-rare` |
 | `SPECIAL_ILLUSTRATION_RARE` | `TERA` tag | `tera-rainbow-rare` |
 | `MEGA_HYPER_RARE` | `ULTRA_GOLD_RAINBOW` | `gold-foil` |
-| `SPECIAL_ILLUSTRATION_RARE` / `HYPER_RARE` / `MEGA_HYPER_RARE` (other) / `FUTURISTIC_RARE` | any | `special-illustration-rare` |
+| `HYPER_RARE` | `SV_ULTRA` / `SV_ULTRA_SCODIX` + `ETCHED` mask | `gold-hyper-rare` |
+| `SPECIAL_ILLUSTRATION_RARE` / `HYPER_RARE` (other) / `MEGA_HYPER_RARE` (other) / `FUTURISTIC_RARE` | any | `special-illustration-rare` |
 | `MEGA_ATTACK_RARE` | any | `tera-rainbow-rare` |
 | `ULTRA_RARE` / `ACE_SPEC_RARE` | any | `ultra-rare` |
 | `DOUBLE_RARE` | `TERA` or `MEGA_EVOLUTION` tag | `tera-rainbow-rare` |

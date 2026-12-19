@@ -37,10 +37,10 @@ describe('holoCoverage', () => {
       },
     ])
     expect(rows.map((r) => [r.key, r.shader, r.count])).toEqual([
+      ['HYPER_RARE|SV_ULTRA|ETCHED|TERA', 'gold-hyper-rare', 1],
       ['RARE|SV_HOLO|HOLO|', 'regular-holo', 2],
-      ['HYPER_RARE|SV_ULTRA|ETCHED|TERA', 'special-illustration-rare', 1],
     ])
-    expect(rows[0]!.samples[0]).toEqual({
+    expect(rows[1]!.samples[0]).toEqual({
       setId: 'a',
       number: '001',
       name: 'Card 001',
