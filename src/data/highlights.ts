@@ -11,6 +11,15 @@ export const HIGHLIGHT_PICKS: { setId: string; cardId: string }[] = [
   { setId: 'sv4-5_en', cardId: '232' },
   { setId: 'sv4-5_en', cardId: '234' },
   { setId: 'sv10_en', cardId: '225' },
+  { setId: 'me1_en', cardId: '188' },
+  { setId: 'me1_en', cardId: '187' },
+  { setId: 'me1_en', cardId: '179' },
+  { setId: 'me1_en', cardId: '178' },
+  { setId: 'me1_en', cardId: '184' },
+  { setId: 'me1_en', cardId: '180' },
+  { setId: 'me1_en', cardId: '177' },
+  { setId: 'me1_en', cardId: '181' },
+  { setId: 'me1_en', cardId: '182' },
 ]
 
 /** How many cards a set's highlights hold. */

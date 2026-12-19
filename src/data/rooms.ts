@@ -111,6 +111,16 @@ export const ROOMS: Record<string, RoomTheme> = {
     // Royal blue foil against the pale sky wall, trophy-gold thread
     binder: { cover: 0x1c3d9a, stitch: 0xf2b705, ring: 'gold', finish: 'metallic', motif: 'sparkle' },
   },
+  // Mega Evolution: the pack's pink, yellow and cyan energy streaks on pale gold
+  me1_en: {
+    back: 0xfff3d1,
+    mat: 0xc23a7e,
+    print: 'slash',
+    printColors: [0xec4a92, 0xf4c21f, 0x2fb3e6],
+    printOpacity: 0.6,
+    // Deep magenta gloss against the pale gold wall, yellow thread, gold rings
+    binder: { cover: 0x7d1748, stitch: 0xf4c21f, ring: 'gold', finish: 'gloss', motif: 'slash' },
+  },
 }
 
 export function roomFor(setId: string): RoomTheme {

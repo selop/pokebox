@@ -10,6 +10,7 @@ export const SET_REGISTRY: SetDefinition[] = [
   { id: 'sv5_en', label: 'Temporal Forces', jsonFile: 'sv5_en/sv5.en-US.json' },
   { id: 'sv10_en', label: 'Destined Rivals', jsonFile: 'sv10_en/set.json' },
   { id: 'me5-5_en', label: '30th Celebration', jsonFile: 'me5-5_en/set.json' },
+  { id: 'me1_en', label: 'Mega Evolution', jsonFile: 'me1_en/set.json' },
 ]
 
 /** Card name without the "#NNN " prefix that `label` carries. */
