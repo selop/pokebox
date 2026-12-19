@@ -69,6 +69,22 @@ describe('holoCoverage', () => {
     expect(rows.find((r) => r.variant === 'MasterBall')!.count).toBe(1)
   })
 
+  it('tells the Cast and Cure pattern double rares apart from plain ones', () => {
+    const rows = holoCoverage([
+      {
+        set: set('a'),
+        cards: [
+          card('001', 'DOUBLE_RARE', ['SUN_PILLAR', 'HOLO']),
+          card('002', 'DOUBLE_RARE', ['SUN_PILLAR', 'HOLO'], [], 'std_DoubleRare_SunPillar_Holo_CastAndCure_SouthernCross'),
+        ],
+      },
+    ])
+    expect(rows.map((r) => [r.key, r.shader])).toEqual([
+      ['DOUBLE_RARE|SUN_PILLAR|HOLO|', 'double-rare'],
+      ['DOUBLE_RARE|SUN_PILLAR|HOLO||CastAndCure', 'double-rare'],
+    ])
+  })
+
   it('keeps combinations mapHoloType skips, with no shader, last', () => {
     const rows = holoCoverage([
       {

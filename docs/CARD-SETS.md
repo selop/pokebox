@@ -10,6 +10,7 @@ Pokebox uses a JSON-driven catalog system that loads card sets at runtime. Each 
 | `sv8-5_en` | SV Prismatic | 180 | `sv8-5.en-US.json` |
 | `me5-5_en` | 30th Celebration | 158 | `set.json` |
 | `me1_en` | Mega Evolution | 310 | `set.json` |
+| `me2_en` | Phantasmal Flames | 214 | `set.json` |
 
 ## Directory Structure
 

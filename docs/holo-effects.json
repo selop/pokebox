@@ -2,6 +2,10 @@
   "DOUBLE_RARE|SUN_PILLAR|HOLO|": {
     "status": "ok"
   },
+  "DOUBLE_RARE|SUN_PILLAR|HOLO||CastAndCure": {
+    "status": "missing",
+    "note": "Phantasmal Flames ex with the Cast and Cure / Southern Cross foil pattern (me2 018, 029, 036, 070): borrows the double-rare birthday holo; the real card's patterned foil is not modelled."
+  },
   "COMMON|FLAT_SILVER|REVERSE|": {
     "status": "ok"
   },

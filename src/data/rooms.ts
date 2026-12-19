@@ -1,5 +1,5 @@
 /** A shape the back-wall print can be made of, drawn in the room's colours. */
-export type PrintShape = 'sparkle' | 'gem' | 'bolt' | 'chevron' | 'slash'
+export type PrintShape = 'sparkle' | 'gem' | 'bolt' | 'chevron' | 'slash' | 'flame'
 
 /** How a binder cover takes the light: leatherette, a lacquered gloss, or a metallic foil. */
 export type BinderFinish = 'matte' | 'gloss' | 'metallic'
@@ -120,6 +120,16 @@ export const ROOMS: Record<string, RoomTheme> = {
     printOpacity: 0.6,
     // Deep magenta gloss against the pale gold wall, yellow thread, gold rings
     binder: { cover: 0x7d1748, stitch: 0xf4c21f, ring: 'gold', finish: 'gloss', motif: 'slash' },
+  },
+  // Phantasmal Flames: Mega Charizard X's blue fire on the pack's dark violet, magenta and lime streaks
+  me2_en: {
+    back: 0x2e2450,
+    mat: 0x7a2a6a,
+    print: 'flame',
+    printColors: [0x3fb6ff, 0xe0409a, 0x9be34a],
+    printOpacity: 0.7,
+    // Blue-flame foil against the dark violet wall, magenta thread
+    binder: { cover: 0x3c9fe0, stitch: 0x2a1640, ring: 'silver', finish: 'metallic', motif: 'flame' },
   },
 }
 

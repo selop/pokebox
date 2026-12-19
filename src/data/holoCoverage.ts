@@ -29,9 +29,12 @@ export interface CoverageRow {
   samples: CoverageSample[]
 }
 
-/** Poké Ball / Master Ball pattern foils share RAINBOW + ETCHED; longFormID tells them apart. */
+/**
+ * Pattern foils that share a combination with plain ones; longFormID tells them apart:
+ * Poké Ball / Master Ball (RAINBOW + ETCHED), Cast and Cure (SUN_PILLAR + HOLO double rares).
+ */
 function variantOf(card: SetCardJson): string | null {
-  return card.ext.tcgl.longFormID.match(/_(PokeBall|MasterBall)[A-Za-z]*_/)?.[1] ?? null
+  return card.ext.tcgl.longFormID.match(/_(PokeBall|MasterBall|CastAndCure)[A-Za-z]*(_|$)/)?.[1] ?? null
 }
 
 /**
